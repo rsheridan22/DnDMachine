@@ -141,6 +141,8 @@ export interface Damage {
   type: string;
   /** Only in this case, for example "if the attack roll had Advantage". */
   when?: string;
+  /** When `when` holds, this replaces the first damage in the list. Without this it is added. */
+  instead?: boolean;
 }
 
 export interface MonsterAction {

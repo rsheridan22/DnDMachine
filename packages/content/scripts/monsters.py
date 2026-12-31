@@ -46,10 +46,10 @@ def action(x, who):
     # Damage of the hit or failed save itself: the first sentence after "Hit:" or "Failure:".
     m = re.search(r'(?:Hit|Failure|First Failure):\s*(.*?)(?:\.(?=\s|$)|$)', t, re.S)
     if m:
-        for q in re.finditer(r'(\d+)(?: \((\d+d\d+(?:\s*[+\-−]\s*\d+)?)\))? (' + TYPES + r') damage(, or)?( if [^,.]*)?', m[1]):
+        for q in re.finditer(r'(\d+)(?: \((\d+d\d+(?:\s*[+\-−]\s*\d+)?)\))? (' + TYPES + r') damage(, or)?( if [^,.—]*)?', m[1]):
             d = re.sub(r'\s', '', q[2] or q[1]).replace('−', '-')
             if q[2] and avg(q[2]) != int(q[1]): report.append(f'{who}, {n}: {q[1]} is not the average of {q[2]}')
-            o['damage'].append({'dice': d, 'type': q[3]} | ({'when': q[5].strip()} if q[5] else {}))
+            o['damage'].append({'dice': d, 'type': q[3]} | ({'when': q[5].strip()} if q[5] else {}) | ({'instead': True} if q[5] and re.search(r'\bor $', m[1][:q.start()]) else {}))
             if q[4]: break
     if n.startswith('Multiattack'):
         o['multi'] = [{'actions': options(b), 'count': NUM[a.lower()]} for a, b in re.findall(r'\b(one|two|three|four|five|six|seven) ([A-Z][\w\'’ -]*?) attacks?\b', t)]

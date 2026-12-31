@@ -34,7 +34,12 @@ function readAction(x: unknown): MonsterAction {
     text: text(a.text, 5000),
     damage: list(a.damage, 10)
       .filter((d) => DICE.test(d?.dice))
-      .map((d) => ({ dice: d.dice, type: text(d.type, 40), ...(d.when ? { when: text(d.when, 200) } : {}) })),
+      .map((d) => ({
+        dice: d.dice,
+        type: text(d.type, 40),
+        ...(d.when ? { when: text(d.when, 200) } : {}),
+        ...(d.instead ? { instead: true } : {}),
+      })),
     ...(['melee', 'ranged', 'either'].includes(attack.kind)
       ? {
           attack: {
@@ -61,7 +66,7 @@ export function readMonster(input: unknown): Monster {
   const scores = six(x.scores, 1, 30, () => 10);
   const words = (v: unknown) =>
     list(v, 30)
-      .map((s) => text(s, 80))
+      .map((s) => text(s, 200))
       .filter(Boolean);
   const actions = (v: unknown) => list(v, 40).map(readAction);
   const cr = num(x.cr, 0, 30, 0);
