@@ -36,7 +36,7 @@ import {
   RESTI,
   ANY,
 } from '@dnd/core/engine';
-import { Library, browserBackend, readCharacter, usedAfterLongRest } from '@dnd/core';
+import { readCharacter, usedAfterLongRest } from '@dnd/core';
 import { spellRulesData as RULES } from '@dnd/content';
 import { download } from '../shared/download.ts';
 import { crest } from './crest.js';
@@ -52,6 +52,7 @@ import {
   setOwn,
 } from './items-panel.ts';
 import { updateCarried } from '../items/carry.ts';
+import { library, savedText } from '../shared/host.ts';
 const $ = (i) => document.getElementById(i),
   E = (s) => String(s ?? '').replace(/[&<>"']/g, (x) => '&#' + x.charCodeAt() + ';');
 const STEPS = [
@@ -73,7 +74,6 @@ let c,
   example = false,
   log = [];
 // ---- saving
-const library = new Library(browserBackend());
 let all = {},
   mine = [],
   tm = {};
@@ -84,7 +84,7 @@ async function store(id) {
   try {
     if (all[id]) await library.save('characters', all[id]);
     else await library.remove('characters', id);
-    note('Saved in this browser');
+    note(savedText());
   } catch {
     note('Not saved: this browser is blocking storage. Download your character file instead.');
   }
@@ -1498,7 +1498,7 @@ async function start() {
   if (l) {
     c = norm(l);
     if (want) step = 'sheet';
-    note('Saved in this browser');
+    note(savedText());
   } else {
     c = sample();
     example = true;

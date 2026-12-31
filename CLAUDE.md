@@ -3,6 +3,7 @@
 A D&D toolkit that runs in the browser. The plan and its phases are in docs/PLAN.md.
 
 ## Layout
+
 - `packages/core`: types, rules engine, effects, storage. No page code.
   - `src/types.ts`: the shared formats. `src/effects.ts`: the only place magic items become numbers.
   - `src/engine/*.js`: rules carried over from Character forge, plain JavaScript without types. Call it through `src/character.ts`.
@@ -11,11 +12,14 @@ A D&D toolkit that runs in the browser. The plan and its phases are in docs/PLAN
 - `character-forge`: the original builder. Tests compare the new one with it, so leave it unchanged.
 
 ## Commands
-`npm install`, `npm run dev`, `npm test`, `npm run typecheck`, `npm run e2e` (set `PORT` to run several at once), `npm run format`
+
+`npm install`, `npm run dev`, `npm test`, `npm run typecheck`, `npm run e2e` (set `PORT` to run several at once), `npm run format`, `npm run build:artifact -w apps/web` (one claude.ai artifact, in `apps/web/dist-artifact`)
 
 ## Rules
+
 - Only the foundation or review agent changes `packages/core`. Other tools ask for what they need.
-- Save through `Library` in core, never with browser storage directly.
+- Save through `library` in `apps/web/src/shared/host.ts`, never with browser storage directly. Download through `saveFile` there. Both also work inside the artifact.
+- `vite.config.ts` puts the menu (`#main-menu`) on every page. Links between pages name the file: `../maps/index.html`.
 - Treat imported files as untrusted: read them with a reader, and escape text with `src/shared/html.ts`.
 - This repository is public. No text from paid books, no campaign secrets, no players' names.
 - `packages/core/test/golden.json` was recorded from the original engine. If a rule fix changes it, say so in the pull request.

@@ -1,0 +1,716 @@
+// The map page: saved maps, saving, and carrying out what buttons, keys and forms ask for.
+import { newId, readMap, type Encounter, type GameMap, type LibraryFile } from '@dnd/core';
+import { library, savedText } from '../shared/host.ts';
+import { download } from '../shared/download.ts';
+import { picture } from './draw.ts';
+import { generate, type DungeonOptions } from './generate.ts';
+import { newMap, playerMap, resize } from './model.ts';
+import { layout, type Paper, type Turn } from './paging.ts';
+import { shift, side, start, toolbar, views, zoomBar, type Panel, type Tab } from './panels.ts';
+import { placeEncounter } from './place.ts';
+import { drawProp } from './props.ts';
+import { fileName, printMap, savePng, SIZES, tooLarge } from './share.ts';
+import { Studio, type Look } from './studio.ts';
+import { texture } from './textures.ts';
+import { TOOLS, toolOf, type ToolId } from './tools.ts';
+import { mergeWalls, setLine, type Door } from './walls.ts';
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const value = (id: string) => $<HTMLInputElement | HTMLSelectElement>(id).value;
+const whole = (id: string, lo: number, hi: number, or: number) => {
+  const n = Math.round(Number(value(id)));
+  return Number.isFinite(n) && value(id) !== '' ? Math.min(hi, Math.max(lo, n)) : or;
+};
+
+let studio: Studio | null = null;
+const panel: Panel = {
+  tab: 'draw',
+  search: '',
+  encounter: '',
+  size: null,
+  sure: false,
+  png: 70,
+  exportPlayers: false,
+  paper: /^en-(US|CA)|^es-MX/.test(navigator.language) ? 'letter' : 'a4',
+  turn: 'auto',
+  busy: '',
+  loading: true,
+};
+
+let noteTimer = 0;
+function note(text: string): void {
+  $('roll').textContent = text;
+  $('roll').hidden = false;
+  clearTimeout(noteTimer);
+  noteTimer = window.setTimeout(() => ($('roll').hidden = true), 6000);
+}
+
+// ---- saving --------------------------------------------------------------------------------------------------
+
+let timer = 0;
+/** The map waiting to be saved. */
+let waiting: GameMap | null = null;
+let saving = Promise.resolve();
+function saveSoon(map: GameMap): void {
+  waiting = map;
+  $('saved').textContent = 'Saving…';
+  clearTimeout(timer);
+  timer = window.setTimeout(saveNow, 400);
+}
+function saveNow(): Promise<void> {
+  clearTimeout(timer);
+  const map = waiting;
+  waiting = null;
+  if (!map) return saving;
+  // Asked for at once, not after an earlier save, so that it still happens while the page is closing.
+  const mine = library.save('maps', studio?.map.id === map.id ? studio.named(map) : map);
+  return (saving = Promise.all([saving, mine])
+    .then(() => {
+      if (!waiting) $('saved').textContent = savedText();
+    })
+    .catch(() => {
+      $('saved').textContent = 'Not saved';
+      note('This browser is blocking storage, so the map is not saved. Save it as a file under Map.');
+    }));
+}
+addEventListener('pagehide', () => void saveNow());
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') void saveNow();
+  else if (studio) void loadOthers();
+});
+
+// ---- showing ---------------------------------------------------------------------------------------------------
+
+/** Replace a part of the page, keeping the focus, the text cursor and opened sections. */
+function put(el: HTMLElement, html: string): void {
+  if (el.dataset.html === String(html.length) && lastHtml.get(el) === html) return;
+  lastHtml.set(el, html);
+  el.dataset.html = String(html.length);
+  const active = document.activeElement as HTMLInputElement | null;
+  const id = active && el.contains(active) ? active.id : '';
+  const text =
+    id && active && 'selectionStart' in active ? [active.selectionStart, active.selectionEnd] : null;
+  const open = new Map(
+    [...el.querySelectorAll<HTMLDetailsElement>('details[data-d]')].map((d) => [d.dataset.d!, d.open]),
+  );
+  el.innerHTML = html;
+  for (const d of el.querySelectorAll<HTMLDetailsElement>('details[data-d]'))
+    d.open = open.get(d.dataset.d!) ?? d.open;
+  if (!id) return;
+  const again = document.getElementById(id) as HTMLInputElement | null;
+  again?.focus({ preventScroll: true });
+  if (text && text[0] !== null) again?.setSelectionRange(text[0]!, text[1] ?? null);
+}
+const lastHtml = new WeakMap<HTMLElement, string>();
+
+function show(): void {
+  if (!studio) return;
+  put($('tools'), toolbar(studio));
+  put($('views'), views(studio));
+  put($('zoom'), zoomBar());
+  put($('side'), side(studio, panel));
+  swatches();
+  sheetView();
+  const name = $<HTMLInputElement>('map-name');
+  if (document.activeElement !== name) name.value = studio.map.name;
+  document.title = `${studio.map.name} · Maps · DnDMachine`;
+  document.body.classList.toggle('players', studio.players);
+}
+/** Little pictures of the ground and the objects on their buttons. */
+function swatches(): void {
+  for (const c of document.querySelectorAll<HTMLCanvasElement>(
+    '#side canvas[data-ground]:not([data-done])',
+  )) {
+    c.dataset.done = '1';
+    c.getContext('2d')!.drawImage(texture(c.dataset.ground!, 64), 0, 0, 88, 56, 0, 0, 88, 56);
+  }
+  for (const c of document.querySelectorAll<HTMLCanvasElement>(
+    '#side canvas[data-object]:not([data-done])',
+  )) {
+    c.dataset.done = '1';
+    const ctx = c.getContext('2d')!;
+    ctx.drawImage(texture('stone', 64), 0, 0, 80, 80, 0, 0, 80, 80);
+    ctx.scale(80, 80);
+    drawProp(ctx, c.dataset.object!, 0, 0, 0, 80);
+  }
+}
+/** The map with the edges of the sheets of paper over it. */
+let small: { map: GameMap; grid: boolean; image: Promise<HTMLCanvasElement> } | null = null;
+async function sheetView(): Promise<void> {
+  const c = document.querySelector<HTMLCanvasElement>('#sheet-view');
+  if (!c || !studio) return;
+  const map = panel.exportPlayers ? playerMap(studio.map, studio.showMonsters) : studio.map;
+  const l = layout(map.width, map.height, panel.paper, panel.turn);
+  if (!small || small.map !== studio.map || small.grid !== panel.exportPlayers)
+    small = { map: studio.map, grid: panel.exportPlayers, image: thumbnail(map) };
+  const image = await small.image;
+  if (!c.isConnected) return;
+  const s = 600 / map.width;
+  c.height = Math.round(map.height * s);
+  const ctx = c.getContext('2d')!;
+  ctx.drawImage(image, 0, 0, 600, c.height);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (const p of l.sheets) {
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 5;
+    ctx.strokeRect(p.x * s, p.y * s, p.w * s, p.h * s);
+    ctx.strokeStyle = '#b3261e';
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(p.x * s, p.y * s, p.w * s, p.h * s);
+    const size = Math.min(44, p.w * s * 0.5, p.h * s * 0.6);
+    ctx.font = `800 ${size}px 'Alegreya Sans', sans-serif`;
+    ctx.lineWidth = size / 5;
+    ctx.strokeStyle = '#fff';
+    ctx.strokeText(p.name, (p.x + p.w / 2) * s, (p.y + p.h / 2) * s);
+    ctx.fillStyle = '#b3261e';
+    ctx.fillText(p.name, (p.x + p.w / 2) * s, (p.y + p.h / 2) * s);
+  }
+}
+/** A small picture. Text would be too small to read, so labels are left out. */
+const thumbnail = (map: GameMap): Promise<HTMLCanvasElement> => {
+  const px = [32, 16].find((n) => n * map.width <= 700) ?? 8;
+  return picture({ ...map, labels: [] }, { x: 0, y: 0, w: map.width, h: map.height }, px, false);
+};
+
+const newSeed = () => Math.random().toString(36).slice(2, 7);
+async function showStart(message = ''): Promise<void> {
+  await saveNow();
+  let maps: GameMap[] = [];
+  try {
+    maps = await library.list('maps');
+  } catch {
+    message ||= 'This browser is blocking storage, so nothing can be saved here.';
+  }
+  maps.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  studio?.escape();
+  for (const id of ['studio', 'map-name', 'b-maps']) $(id).hidden = true;
+  $('saved').textContent = '';
+  document.title = 'Maps · DnDMachine';
+  document.body.classList.remove('editing', 'players');
+  $('start').innerHTML = start(maps, newSeed());
+  $('start').hidden = false;
+  $('msg').textContent = message;
+  scrollTo(0, 0);
+  for (const m of maps) {
+    const c = document.querySelector<HTMLCanvasElement>(`canvas[data-thumb="${CSS.escape(m.id)}"]`);
+    if (!c) return;
+    const image = await thumbnail(m);
+    const ctx = c.getContext('2d')!;
+    const s = Math.min(320 / image.width, 200 / image.height);
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(
+      image,
+      160 - (image.width * s) / 2,
+      100 - (image.height * s) / 2,
+      image.width * s,
+      image.height * s,
+    );
+  }
+}
+
+function openMap(saved: GameMap, push = true): void {
+  // Files from elsewhere may have a wall lying under a door.
+  const map = { ...saved, walls: mergeWalls(saved.walls) };
+  if (push) history.pushState(null, '', `?id=${encodeURIComponent(map.id)}`);
+  document.body.classList.add('editing');
+  $('start').hidden = true;
+  $('start').innerHTML = '';
+  for (const id of ['studio', 'map-name', 'b-maps']) $(id).hidden = false;
+  $('saved').textContent = savedText();
+  Object.assign(panel, { size: null, sure: false, encounter: '', busy: '', tab: 'draw' });
+  small = null;
+  if (!studio)
+    studio = new Studio(
+      $<HTMLCanvasElement>('map'),
+      map,
+      (what) => {
+        if (what === 'map') {
+          panel.size = null;
+          panel.sure = false;
+          saveSoon(studio!.map);
+        }
+        show();
+      },
+      (text, aloud) => {
+        $('hint').textContent = text;
+        if (aloud) $('say').textContent = text;
+      },
+    );
+  studio.open(map);
+  studio.say();
+  show();
+  scrollTo(0, 0);
+  void loadOthers();
+}
+/** Characters and encounters may have been changed in another tab. Monsters are loaded once, when a map is open. */
+async function loadOthers(): Promise<void> {
+  const s = studio;
+  if (!s) return;
+  try {
+    const [characters, encounters] = await Promise.all([
+      library.list('characters'),
+      library.list('encounters'),
+    ]);
+    s.characters = characters.sort((a, b) => b.t - a.t);
+    s.encounters = encounters.sort((a, b) => a.name.localeCompare(b.name));
+  } catch {
+    // Saving says so when storage is blocked.
+  }
+  s.update();
+  if (!s.monsters.length) s.monsters = (await import('@dnd/content/monsters')).srdMonsters;
+  panel.loading = false;
+  s.update();
+}
+async function create(map: GameMap): Promise<void> {
+  // Through the reader, so that what is shown is exactly what will be read back.
+  const clean = readMap(JSON.parse(JSON.stringify(map)));
+  openMap(clean);
+  waiting = clean;
+  await saveNow();
+}
+
+/** Open what the address asks for. */
+async function route(): Promise<void> {
+  const q = new URLSearchParams(location.search);
+  const id = q.get('id');
+  const encounter = q.get('encounter');
+  if (!id && !encounter) return showStart();
+  try {
+    const maps = await library.list('maps');
+    if (id) {
+      const map = maps.find((m) => m.id === id);
+      return map ? openMap(map, false) : await showStart('That map is not among your saved maps.');
+    }
+    const e = (await library.list('encounters')).find((x) => x.id === encounter);
+    const map = maps.find((m) => m.id === e?.mapId);
+    if (!map)
+      return await showStart(e ? `“${e.name}” has no map yet. Open or make one, then choose Encounter.` : '');
+    openMap(map, false);
+    panel.tab = 'encounter';
+    panel.encounter = e!.id;
+    show();
+  } catch {
+    await showStart();
+  }
+}
+addEventListener('popstate', () => void saveNow().then(route));
+
+// ---- encounters ------------------------------------------------------------------------------------------------
+
+/** Read the encounter again before changing it: the encounter page may have saved it meanwhile. */
+async function link(id: string, mapId: string | undefined): Promise<Encounter | null> {
+  const e = (await library.list('encounters')).find((x) => x.id === id);
+  if (!e) return null;
+  const next = { ...e };
+  if (mapId) next.mapId = mapId;
+  else delete next.mapId;
+  await library.save('encounters', next);
+  return next;
+}
+async function placeOnMap(id: string): Promise<void> {
+  const s = studio!;
+  const e = await link(id, s.map.id);
+  if (!e) return note('That encounter is no longer saved here.');
+  s.encounters = s.encounters.map((x) => (x.id === id ? e : x));
+  const r = placeEncounter(s.map, e, s.characters, (m) => s.findMonster(m));
+  s.commit(r.map);
+  s.choose(null);
+  s.update();
+  note(
+    [
+      `${r.placed} placed.`,
+      r.noRoom ? `${r.noRoom} did not fit.` : '',
+      r.missing ? `${r.missing} could not be found.` : '',
+    ]
+      .filter(Boolean)
+      .join(' '),
+  );
+}
+
+// ---- actions ---------------------------------------------------------------------------------------------------
+
+async function busy(text: string, job: () => Promise<void>): Promise<void> {
+  if (panel.busy) return;
+  panel.busy = text;
+  show();
+  try {
+    await job();
+  } catch (e) {
+    note(e instanceof Error ? e.message : 'That did not work.');
+  }
+  panel.busy = '';
+  show();
+}
+const exported = (s: Studio, players: boolean) =>
+  players ? playerMap(s.named(s.map), s.showMonsters) : s.named(s.map);
+
+const actions: Record<string, (v: string, s: Studio) => void> = {
+  undo: (_, s) => s.undo(),
+  redo: (_, s) => s.redo(),
+  tool: (v, s) => {
+    s.setTool(v as ToolId);
+    if (!s.players) panel.tab = v === 'token' ? 'people' : 'draw';
+    show();
+  },
+  view: (v, s) => s.setPlayers(v === 'players'),
+  zoom: (v, s) => {
+    if (v === 'fit') s.stage.fit();
+    else if (v === 'full') void fullScreen();
+    else s.stage.zoom(v === 'in' ? 1.3 : 1 / 1.3);
+  },
+  tab: (v) => {
+    panel.tab = v as Tab;
+    panel.sure = false;
+    show();
+  },
+  ground: (v, s) => {
+    s.ground = v;
+    s.update();
+  },
+  door: (v, s) => {
+    s.door = v as Door;
+    s.update();
+  },
+  'door-now': (v, s) => {
+    if (s.picked?.kind === 'door')
+      s.commit({ ...s.map, walls: setLine(s.map.walls, s.picked.line, v as Door) });
+  },
+  object: (v, s) => {
+    s.object = v;
+    s.update();
+  },
+  turn: (_, s) => s.turnObject(),
+  'area-kind': (v, s) => {
+    s.areaKind = v as Studio['areaKind'];
+    s.update();
+  },
+  unpick: (_, s) => {
+    s.choose(null);
+    s.update();
+  },
+  remove: (_, s) => s.remove(),
+  mode: (v, s) => {
+    s.mode = v as Studio['mode'];
+    s.setAbility(null);
+    s.update();
+  },
+  ability: (v, s) => {
+    const list = s.abilities(s.token?.ref);
+    s.setAbility(s.ability?.id === v ? null : (list.find((a) => a.id === v) ?? null));
+    if (s.tool !== 'select') s.tool = 'select';
+    s.update();
+  },
+  hold: (v, s) => {
+    const again = s.hand?.type === 'character' && s.hand.id === v && s.tool === 'token';
+    s.hand = again ? null : { type: 'character', id: v };
+    s.setTool(again ? 'select' : 'token');
+  },
+  monster: (v, s) => {
+    s.hand = { type: 'monster', id: v };
+    s.setTool('token');
+  },
+  marker: (_, s) => {
+    s.hand = { type: 'marker' };
+    s.setTool('token');
+  },
+  find: (v, s) => {
+    const t = s.tokenOf(v);
+    if (!t) return;
+    s.setTool('select');
+    s.choose({ kind: 'token', id: t.id });
+    s.stage.show({ x: t.x + t.size / 2, y: t.y + t.size / 2 }, true);
+    s.update();
+  },
+  party: (_, s) => {
+    const left = s.placeParty(s.characters.map((c) => c.id));
+    if (left) note(`${left} did not fit on the map.`);
+    s.update();
+  },
+  'place-encounter': (v) => void placeOnMap(v).catch(() => note('This browser is blocking storage.')),
+  unlink: (v, s) =>
+    void link(v, undefined).then((e) => {
+      s.encounters = s.encounters.map((x) => (x.id === v && e ? e : x));
+      s.update();
+    }),
+  resize: (_, s) => {
+    if (!panel.size) return;
+    s.commit(resize(s.map, panel.size.w, panel.size.h, ...shift(s.map, panel.size)));
+    s.stage.fit();
+  },
+  duplicate: (_, s) => {
+    const copy = { ...structuredClone(s.map), id: newId('map'), name: `${s.map.name} copy`.slice(0, 120) };
+    void saveNow().then(() => create(copy));
+    note('This is the copy.');
+  },
+  file: (_, s) => {
+    const file: LibraryFile = { format: 'dndmachine', v: 1, maps: [s.named(s.map)] };
+    download(`${fileName(s.map.name)}.json`, JSON.stringify(file), 'application/json');
+  },
+  delete: (_, s) => {
+    if (!panel.sure) {
+      panel.sure = true;
+      return show();
+    }
+    const { id, name } = s.map;
+    clearTimeout(timer);
+    waiting = null;
+    void saving
+      .then(() => library.remove('maps', id))
+      .then(async () => {
+        for (const e of s.encounters.filter((x) => x.mapId === id)) await link(e.id, undefined);
+        history.pushState(null, '', location.pathname);
+        await showStart(`“${name}” was deleted.`);
+      })
+      .catch(() => note('The map could not be deleted.'));
+  },
+  'export-view': (v) => {
+    panel.exportPlayers = v === 'players';
+    show();
+  },
+  png: (_, s) => {
+    const players = s.players || panel.exportPlayers;
+    const px = tooLarge(s.map, panel.png) ? SIZES.findLast((n) => !tooLarge(s.map, n)) : panel.png;
+    if (!px) return note('This map is too large for one picture.');
+    void busy('Drawing the picture…', () =>
+      savePng(exported(s, players), px, s.grid, `${fileName(s.map.name)}${players ? '-players' : ''}.png`),
+    );
+  },
+  print: (_, s) => {
+    const l = layout(s.map.width, s.map.height, panel.paper, panel.turn);
+    // A map's name can give something away, so the players' printout leaves it out.
+    void busy('Drawing the sheets…', () =>
+      printMap(exported(s, panel.exportPlayers), l, s.grid, panel.exportPlayers ? '' : s.map.name, (n) => {
+        panel.busy = `Sheet ${n} of ${l.sheets.length}…`;
+        $('busy').textContent = panel.busy;
+      }),
+    );
+  },
+};
+async function fullScreen(): Promise<void> {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await $('board').requestFullscreen();
+  } catch {
+    note('This browser can’t show the map on the full screen.');
+  }
+}
+
+document.addEventListener('click', (e) => {
+  const el = (e.target as HTMLElement).closest<HTMLElement>('[data-a]');
+  if (!el) return;
+  const { a = '', v = '' } = el.dataset;
+  if (a === 'open') {
+    if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault();
+    history.pushState(null, '', `?id=${encodeURIComponent(v)}`);
+    return void route();
+  }
+  if (a === 'seed') return void ($<HTMLInputElement>('dun-seed').value = newSeed());
+  if (studio) actions[a]?.(v, studio);
+});
+$('b-maps').onclick = () => {
+  history.pushState(null, '', location.pathname);
+  void showStart();
+};
+$('map-name').oninput = () =>
+  studio?.commit({ ...studio.map, name: value('map-name').trim() || 'Unnamed map' }, 'name');
+$('map-name').onblur = () => {
+  studio?.history.split();
+  show();
+};
+
+document.addEventListener('input', (e) => {
+  const el = e.target as HTMLInputElement;
+  const s = studio;
+  const at = s?.picked?.kind === 'label' ? s.picked.at : -1;
+  if (!s || !el.dataset.i) return;
+  switch (el.dataset.i) {
+    case 'brush-size':
+      s.size = Number(el.value);
+      return s.update();
+    case 'token-label':
+      return s.token ? s.changeToken(s.token.id, { label: el.value }, 'token-label') : undefined;
+    case 'token-size': {
+      const size = Number(el.value);
+      if (s.token && size >= 0.5 && size <= 10) s.changeToken(s.token.id, { size: Math.round(size * 2) / 2 });
+      return;
+    }
+    case 'label-text':
+      return s.changeLabel(at, { text: el.value }, 'label-text');
+    case 'label-secret':
+      return s.changeLabel(at, { secret: el.checked || undefined });
+    case 'look':
+      s.look = el.value as Look;
+      return s.update();
+    case 'monster-search':
+      panel.search = el.value;
+      return show();
+    case 'marker-text':
+      s.markerText = el.value;
+      return;
+    case 'encounter':
+      panel.encounter = el.value;
+      return show();
+    case 'size':
+      panel.size = {
+        w: whole('size-w', 1, 200, s.map.width),
+        h: whole('size-h', 1, 200, s.map.height),
+        from: value('size-from') as 'end',
+      };
+      // Not while a number is half typed: that waits for "change".
+      return;
+    case 'grid':
+      s.grid = el.checked;
+      return s.update();
+    case 'monsters':
+      s.showMonsters = el.checked;
+      return s.update();
+    case 'png-size':
+      panel.png = Number(el.value);
+      return;
+    case 'paper':
+      panel.paper = el.value as Paper;
+      return show();
+    case 'turn':
+      panel.turn = el.value as Turn;
+      return show();
+  }
+});
+document.addEventListener('change', (e) => {
+  const el = e.target as HTMLInputElement;
+  if (el.id === 'load') return void load(el);
+  if (el.dataset.i === 'size') show();
+  if (el.dataset.i === 'feet' && studio)
+    studio.commit({ ...studio.map, feetPerSquare: whole('feet', 1, 1000, studio.map.feetPerSquare) });
+  if (el.dataset.i?.startsWith('label') || el.dataset.i === 'token-label') studio?.history.split();
+});
+async function load(el: HTMLInputElement): Promise<void> {
+  const file = el.files?.[0];
+  if (!file) return;
+  try {
+    const { added } = await library.importFile(await file.text());
+    const others = added.characters.length + added.items.length + added.encounters.length;
+    if (added.maps.length === 1 && !others) return openMap(added.maps[0]!);
+    await showStart(
+      `${added.maps.length} ${added.maps.length === 1 ? 'map' : 'maps'} added${others ? `, and ${others} other records` : ''}.`,
+    );
+  } catch {
+    $('msg').textContent = 'That file is not a map or a backup from this app.';
+  }
+}
+
+document.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const form = (e.target as HTMLElement).id;
+  if (form === 'new-map')
+    void create(
+      newMap(
+        value('new-name').trim() || 'Unnamed map',
+        whole('new-w', 1, 200, 30),
+        whole('new-h', 1, 200, 20),
+        whole('new-feet', 1, 1000, 5),
+        value('new-ground'),
+      ),
+    );
+  if (form === 'new-dungeon')
+    void create(
+      generate({
+        seed: value('dun-seed').trim() || newSeed(),
+        width: whole('dun-w', 15, 200, 40),
+        height: whole('dun-h', 15, 200, 30),
+        feetPerSquare: 5,
+        rooms: value('dun-rooms') as DungeonOptions['rooms'],
+        floor: value('dun-floor'),
+        around: value('dun-around'),
+        secrets: $<HTMLInputElement>('dun-secrets').checked,
+        furnish: $<HTMLInputElement>('dun-furnish').checked,
+      }),
+    );
+});
+
+// Dragging a character from the list onto the map, with a mouse. Touch uses Place and then a press.
+document.addEventListener('dragstart', (e) => {
+  const id = (e.target as HTMLElement).closest?.<HTMLElement>('[data-drag]')?.dataset.drag;
+  if (id) e.dataTransfer?.setData('application/x-character', id);
+});
+$('map').addEventListener('dragover', (e) => {
+  if (e.dataTransfer?.types.includes('application/x-character')) e.preventDefault();
+});
+$('map').addEventListener('drop', (e) => {
+  const id = e.dataTransfer?.getData('application/x-character');
+  if (!id || !studio || studio.players) return;
+  e.preventDefault();
+  studio.hand = { type: 'character', id };
+  studio.placeHand(studio.stage.spotOf(e));
+});
+
+// ---- keys ------------------------------------------------------------------------------------------------------
+
+const ARROWS: Record<string, [number, number]> = {
+  ArrowLeft: [-1, 0],
+  ArrowRight: [1, 0],
+  ArrowUp: [0, -1],
+  ArrowDown: [0, 1],
+};
+document.addEventListener('keydown', (e) => {
+  const s = studio;
+  if (!s || $('studio').hidden) return;
+  const el = e.target as HTMLElement;
+  const typing = el.matches('input:not([type=checkbox]):not([type=range]), select, textarea');
+  const command = e.ctrlKey || e.metaKey;
+  const key = e.key.toLowerCase();
+  if (command && !e.altKey && (key === 'z' || key === 'y')) {
+    // Text boxes undo their own typing.
+    if (typing || s.players) return;
+    e.preventDefault();
+    return key === 'y' || e.shiftKey ? s.redo() : s.undo();
+  }
+  if (el.getAttribute('role') === 'tab' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+    const tabs = [...document.querySelectorAll<HTMLElement>('#tabs [role=tab]')];
+    const next = tabs[(tabs.indexOf(el) + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length]!;
+    const { id } = next;
+    next.click();
+    return $(id).focus();
+  }
+  if (e.key === 'Escape') {
+    if (typing) return el.blur();
+    return s.escape();
+  }
+  if (typing || command || e.altKey) return;
+  if (el.id === 'map') {
+    const by = ARROWS[e.key];
+    if (by) {
+      e.preventDefault();
+      return s.tool === 'pan' ? s.stage.pan(-by[0] * 60, -by[1] * 60) : s.moveCursor(...by);
+    }
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      return s.pressCursor();
+    }
+    if (e.key === ' ') {
+      e.preventDefault();
+      s.stage.panning = true;
+      return;
+    }
+  }
+  if (e.key === 'Delete' || e.key === 'Backspace') return s.players ? undefined : s.remove();
+  if (key === '+' || key === '=') return s.stage.zoom(1.3);
+  if (key === '-') return s.stage.zoom(1 / 1.3);
+  if (key === '0') return s.stage.fit();
+  if (s.players && key === 'x') return;
+  if (key === 'x') return s.turnObject();
+  if (key === '[' || key === ']') {
+    s.size = Math.min(9, Math.max(1, s.size + (key === ']' ? 1 : -1)));
+    return s.update();
+  }
+  const tool = TOOLS.find((t) => t.key.toLowerCase() === key);
+  if (tool && (!s.players || tool.safe)) actions.tool!(tool.id, s);
+});
+document.addEventListener('keyup', (e) => {
+  if (e.key === ' ' && studio) studio.stage.panning = toolOf(studio.tool).id === 'pan';
+});
+
+// Names on the map use the page's font, which may arrive after the first drawing.
+void document.fonts?.ready.then(() => studio?.stage.redraw());
+void route();

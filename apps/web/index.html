@@ -13,10 +13,10 @@
   <body>
     <header id="top">
       <div class="wrap">
-        <div class="hero">
+        <div class="hero plain">
           <div class="who">
             <h1>DnDMachine</h1>
-            <p>Your characters, saved in this browser.</p>
+            <p>Characters, maps, encounters and magic items for your game.</p>
           </div>
         </div>
       </div>
@@ -24,15 +24,23 @@
     <main id="main" class="wrap">
       <h2>Characters</h2>
       <div id="list"></div>
-      <h2 class="next">Tools</h2>
+      <h2>Tools</h2>
       <div class="chips">
-        <a class="tool" href="./items/"><b>Magic items</b><small>Search 304, or design your own</small></a>
+        <a class="tool" href="./maps/index.html"
+          ><b>Maps</b><small>Draw one, place the party, see who is in range</small></a
+        >
+        <a class="tool" href="./encounters/index.html"
+          ><b>Encounters</b><small>Pick monsters that fit, and test the fight</small></a
+        >
+        <a class="tool" href="./items/index.html"
+          ><b>Magic items</b><small>Search 304, or design your own</small></a
+        >
       </div>
       <section class="grp">
         <h3>Backup</h3>
         <p>
-          Everything is kept in this browser only. Download a backup now and then, and use it to move to
-          another computer.
+          Everything is kept in <span id="where">this browser only</span>. Download a backup now and then, and
+          use it to move to another computer.
         </p>
         <div class="row">
           <button id="save">Download backup</button

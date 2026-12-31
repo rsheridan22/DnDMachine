@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>DnDMachine</title>
+    <meta
+      name="claude:search"
+      content="A Dungeons and Dragons toolkit for a dungeon master and their group. Build character sheets step by step, draw battle maps with movement, line of sight and spell areas, pick monsters for a balanced encounter and simulate the fight, and design magic items. Everything is saved to the viewer's own account."
+    />
+    <style>
+      :root {
+        color-scheme: light dark;
+      }
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+      }
+      body {
+        display: flex;
+        flex-direction: column;
+        font:
+          16px/1.5 'Alegreya Sans',
+          Candara,
+          sans-serif;
+        background: light-dark(#fff, #17141c);
+        color: light-dark(#1c1a22, #f2eff7);
+      }
+      :root[data-theme='light'] {
+        color-scheme: light;
+      }
+      :root[data-theme='dark'] {
+        color-scheme: dark;
+      }
+      iframe {
+        flex: 1;
+        border: 0;
+        width: 100%;
+        min-height: 0;
+      }
+      p {
+        margin: 0;
+        padding: 10px 16px;
+        background: #f2c230;
+        color: #1c1a22;
+      }
+      p:empty {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <p id="note" role="status"></p>
+    <iframe id="page" title="DnDMachine"></iframe>
+    <script type="module">
+      // The outer page of the artifact. The tools run in the frame. They ask this page to save to the viewer's own account
+      // and to offer downloads, because only the outer page can. The other half is src/shared/host.ts.
+      const frame = document.getElementById('page');
+      const say = (t) => (document.getElementById('note').textContent = t);
+      const PAGES = ['characters', 'maps', 'encounters', 'items'];
+      const KINDS = ['characters', 'items', 'encounters', 'maps'];
+      const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+      /** One more try after a passing fault. */
+      const twice = (f) =>
+        f().catch(async (e) => {
+          if (e?.code && e.code !== 'unavailable' && e.code !== 'resource_exhausted') throw e;
+          await wait(600 + Math.random() * 600);
+          return f();
+        });
+
+      // ---- the viewer's private records
+      async function account() {
+        const [db, user] = await Promise.all([window.claude?.use('db'), window.claude?.use('user')]);
+        const id = db && user && (await user.id());
+        if (!id) return null;
+        const list = (kind) => db.doc(`data/users/${id}/dndmachine`).collection(kind);
+        // A first read shows whether the account answers at all.
+        await twice(() => list('characters').limit(1).get());
+        return list;
+      }
+      const zip = async (s) => {
+        const bytes = new Uint8Array(
+          await new Response(new Blob([s]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer(),
+        );
+        let out = '';
+        for (let i = 0; i < bytes.length; i += 8192)
+          out += String.fromCharCode(...bytes.subarray(i, i + 8192));
+        return btoa(out);
+      };
+      const unzip = (s) =>
+        new Response(
+          new Blob([Uint8Array.from(atob(s), (c) => c.charCodeAt(0))])
+            .stream()
+            .pipeThrough(new DecompressionStream('gzip')),
+        ).json();
+      // A record may take 256 KB, and a large map is more than that, so long ones are packed.
+      const pack = async (row) => {
+        const s = JSON.stringify(row);
+        return s.length < 60000 ? { row } : { gz: await zip(s) };
+      };
+      const unpack = (d) => (d.gz ? unzip(d.gz) : JSON.parse(JSON.stringify(d.row)));
+
+      /** One write at a time for each record. While one is on its way, only the newest of the later ones is kept. */
+      const busy = new Map();
+      function write(key, job) {
+        const now = busy.get(key);
+        if (now) {
+          now.next?.ok();
+          return new Promise((ok, no) => (now.next = { job, ok, no }));
+        }
+        const slot = {};
+        busy.set(key, slot);
+        return job().finally(() => {
+          busy.delete(key);
+          if (slot.next) write(key, slot.next.job).then(slot.next.ok, slot.next.no);
+        });
+      }
+
+      const slow = setTimeout(() => say('Your account is slow to answer. Still trying…'), 10000);
+      const ready = account()
+        .catch(() => null)
+        .then((list) => {
+          clearTimeout(slow);
+          say(
+            list
+              ? ''
+              : 'Your account can’t be reached, so changes are saved in this browser only. Reload to try again.',
+          );
+          return list;
+        });
+      const downloads = Promise.resolve(window.claude?.use('downloads')).catch(() => null);
+
+      const ops = {
+        async all(kind) {
+          const { docs } = await twice(async () => (await ready)(kind).limit(1000).get());
+          return Promise.all(docs.map((d) => unpack(d.data())));
+        },
+        put: (kind, row) =>
+          write(`${kind}/${row.id}`, async () => {
+            const data = await pack(row);
+            await twice(async () => (await ready)(kind).doc(row.id).set(data));
+          }),
+        remove: (kind, id) =>
+          write(`${kind}/${id}`, () => twice(async () => (await ready)(kind).doc(id).delete())),
+        async download(filename, data) {
+          const d = await downloads;
+          if (!d) throw new Error('Downloads are not available here.');
+          await d.save({ filename, data });
+        },
+      };
+      addEventListener('message', async (e) => {
+        if (e.source !== frame.contentWindow || e.data?.dndmachine !== 'hello' || !e.ports[0]) return;
+        const port = e.ports[0];
+        const { page } = e.data;
+        // Keep the tool in the address, so that a reload or a bookmark comes back to it.
+        history.replaceState(null, '', PAGES.includes(page) ? `#${page}` : '#home');
+        port.onmessage = async ({ data: { n, op, args } }) => {
+          try {
+            if (!Object.hasOwn(ops, op) || (op !== 'download' && !KINDS.includes(args[0])))
+              throw new Error('Unknown request');
+            port.postMessage({ n, value: await ops[op](...args) });
+          } catch (err) {
+            port.postMessage({ n, error: String(err?.message ?? err) });
+          }
+        };
+        port.postMessage({ account: !!(await ready) });
+      });
+      const start = () => {
+        const at = location.hash.slice(1);
+        frame.src = PAGES.includes(at) ? `${at}/index.html` : 'home.html';
+      };
+      addEventListener('hashchange', start);
+      start();
+    </script>
+  </body>
+</html>

@@ -1,5 +1,6 @@
 node_modules/
 dist/
+dist-artifact/
 .env*
 # Campaign notes, boss stats and fight simulations stay off a public repository
 private/

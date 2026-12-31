@@ -1,22 +1,22 @@
-import { browserBackend, Library } from '@dnd/core';
 import { CL } from '@dnd/core/engine';
 import { download } from './shared/download.ts';
+import { library, savedText } from './shared/host.ts';
 import { esc } from './shared/html.ts';
 
-const library = new Library(browserBackend());
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const className = (k: string) => (CL as Record<string, { n: string }>)[k]?.n ?? '';
 
 async function show(): Promise<void> {
   const l = (await library.list('characters')).sort((a, b) => b.t - a.t);
+  $('where').textContent = savedText() === 'Saved to your account' ? 'your account' : 'this browser only';
   $('list').innerHTML = `<div class="chips">${l
     .map(
       (c) =>
-        `<a class="btn" href="./characters/?id=${esc(c.id)}"><b>${esc(c.name || 'Unnamed')}</b><small>${esc([c.sp, className(c.cls), c.lvl, c.c2 && `/ ${className(c.c2)} ${c.l2}`].filter(Boolean).join(' '))}</small></a>`,
+        `<a class="btn" href="./characters/index.html?id=${esc(c.id)}"><b>${esc(c.name || 'Unnamed')}</b><small>${esc([c.sp, className(c.cls), c.lvl, c.c2 && `/ ${className(c.c2)} ${c.l2}`].filter(Boolean).join(' '))}</small></a>`,
     )
     .join(
       '',
-    )}<a class="btn" href="./characters/${l.length ? '?new=1' : ''}"><b>New character</b><small>Step by step</small></a></div>`;
+    )}<a class="btn" href="./characters/index.html${l.length ? '?new=1' : ''}"><b>New character</b><small>Step by step</small></a></div>`;
 }
 $('save').onclick = async () =>
   download(

@@ -2,9 +2,17 @@
 
 A Dungeons & Dragons toolset: character builder, custom magic items, encounter builder and balancer, and map maker.
 
-Working now: the character builder, with 304 magic items that change the sheet. Next: the item designer, encounters and maps (`docs/PLAN.md`).
+One menu leads to every tool:
+
+- **Characters**: a step-by-step builder and a printable sheet.
+- **Maps**: draw or generate a map, place characters and monsters, and show movement, reach, line of sight and spell areas.
+- **Encounters**: pick monsters that fit the party and each other, or describe the fight in words, then simulate it.
+- **Magic items**: 304 from the free rules, and a designer that compares yours with them.
+
+Next: running an encounter turn by turn on the map (`docs/PLAN.md`).
 
 ## Run it
+
 You need [Node.js](https://nodejs.org) 22 or newer.
 
 ```bash
