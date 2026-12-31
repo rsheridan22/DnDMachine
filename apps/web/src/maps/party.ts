@@ -2,7 +2,7 @@
 import { newId, type GameMap } from '@dnd/core';
 import { inArtifact, screen } from '../shared/host.ts';
 import { esc } from '../shared/html.ts';
-import { nothing, rowsOf, type Rect, type SentNow } from '../shared/screen.ts';
+import { nothing, rowsOf, type SentNow } from '../shared/screen.ts';
 import { publicFight } from './fight-panel.ts';
 import { button, check } from './panels.ts';
 import type { Studio } from './studio.ts';
@@ -45,7 +45,7 @@ export class PartyScreen {
   start(s: Studio): void {
     // A curtain that is down stays down, so that the next map can be made ready behind it.
     const { dark, words } = this.now;
-    this.now = { ...nothing, dark, words, mapId: s.map.id };
+    this.now = { ...nothing, dark, words, mapId: s.map.id, area: s.map.fog ? 'seen' : null };
     this.send(s);
   }
   async stop(): Promise<void> {
@@ -71,7 +71,7 @@ export class PartyScreen {
     this.now = { ...this.now, words: words.slice(0, 200) };
     this.send(s);
   }
-  area(s: Studio, area: Rect | null): void {
+  area(s: Studio, area: SentNow['area']): void {
     this.now = { ...this.now, area };
     this.send(s);
   }
@@ -89,7 +89,7 @@ export class PartyScreen {
     const { fight, marks } = publicFight(s);
     // A change of size can leave the part to show outside the map.
     const a = this.now.area;
-    const area = a && a.x < map.width && a.y < map.height ? a : null;
+    const area = a === 'seen' || (a && a.x < map.width && a.y < map.height) ? a : null;
     const now: SentNow = {
       ...this.now,
       key: newMap ? newId('sent') : this.now.key,
@@ -141,12 +141,13 @@ export function partyBox(s: Studio, p: PartyScreen): string {
   const how = inArtifact
     ? '<p class="small">On the other device, sign in to the same Claude account, open this page and choose <b>Party screen</b> in the menu.</p>'
     : `<p class="small"><a href="../table/index.html" target="_blank" id="party-link">Open the party screen</a> in a second window of this browser, and drag it to the projector or TV.</p>`;
+  const fog = `<div class="chips">${button('fog-tool', '', s.map.fog ? 'Fog of war: on' : 'Fog of war: off')}</div>`;
   if (!p.shows(s))
-    return `${head}${p.elsewhere(s) ? '<p id="party-state"><b>The party still sees another map.</b></p>' : ''}<p>Players see this map without secret doors, secret labels or anything you hide.</p>${how}${check('monsters', 'Show monsters and markers', s.showMonsters, 'data-i="monsters"')}<div class="chips">${button('party-start', '', 'Show this map', null, 'class="pri"')}${p.elsewhere(s) ? button('party-stop', '', 'Stop showing') : ''}</div>`;
+    return `${head}${p.elsewhere(s) ? '<p id="party-state"><b>The party still sees another map.</b></p>' : ''}<p>Players see this map without secret doors, secret labels or anything you hide.</p>${fog}${how}${check('monsters', 'Show monsters and markers', s.showMonsters, 'data-i="monsters"')}<div class="chips">${button('party-start', '', 'Show this map', null, 'class="pri"')}${p.elsewhere(s) ? button('party-stop', '', 'Stop showing') : ''}</div>`;
   const status = {
     sent: p.dark ? 'The curtain is down.' : 'The party sees this map.',
     sending: 'Sending…',
     failed: 'The last change could not be sent. It is tried again with your next one.',
   }[p.state];
-  return `${head}<p role="status" id="party-state">${status}</p><div class="chips">${button('party-dark', '', p.dark ? 'Lift the curtain' : 'Drop the curtain', null, 'class="pri"')}</div><label>Words on the curtain<input id="party-words" data-i="party-words" maxlength="200" value="${esc(p.text)}" autocomplete="off"></label><h4>What they see</h4><div class="chips">${button('party-area', 'mine', 'Only what I see now')}${button('party-area', '', 'The whole map')}</div>${check('monsters', 'Show monsters and markers', s.showMonsters, 'data-i="monsters"')}<p class="small dim">To keep one creature secret, select it and tick “Hidden from the party”.</p>${how}<div class="chips">${button('party-stop', '', 'Stop showing')}</div>`;
+  return `${head}<p role="status" id="party-state">${status}</p><div class="chips">${button('party-dark', '', p.dark ? 'Lift the curtain' : 'Drop the curtain', null, 'class="pri"')}</div><label>Words on the curtain<input id="party-words" data-i="party-words" maxlength="200" value="${esc(p.text)}" autocomplete="off"></label><h4>What they see</h4><div class="chips">${button('party-area', 'mine', 'Only what I see now')}${s.map.fog ? button('party-area', 'seen', 'What they discovered') : ''}${button('party-area', '', 'The whole map')}</div>${fog}${check('monsters', 'Show monsters and markers', s.showMonsters, 'data-i="monsters"')}<p class="small dim">To keep one creature secret, select it and tick “Hidden from the party”.</p>${how}<div class="chips">${button('party-stop', '', 'Stop showing')}</div>`;
 }

@@ -17,6 +17,8 @@ import { characterSize, fromCharacter, fromMonster, type Creature } from './crea
 import { drawLabel, drawToken, drawTop, labelBox } from './draw.ts';
 import { marksOf } from './fight-panel.ts';
 import { isWaiting, plainName, speedsNow } from './fight.ts';
+import { explore, fogged, roomAt, seenOf, squaresOf, uncover, wayTo } from './fog.ts';
+import { DARK, drawFog } from './fog-draw.ts';
 import { History } from './history.ts';
 import { drawMarks } from './marks.ts';
 import { feetTo, squaresBetween, squaresFrom, within, type Point } from './measure.ts';
@@ -38,7 +40,7 @@ export type Hand = { type: 'character'; id: string } | { type: 'monster'; id: st
 export type Look = 'off' | 'line' | 'dark' | 'torch';
 
 type Gesture = { from: Point; to: Point } & (
-  | { do: 'brush' | 'box' | 'room' | 'wall' | 'measure' | 'area' | 'aim' }
+  | { do: 'brush' | 'box' | 'fog' | 'room' | 'wall' | 'measure' | 'area' | 'aim' }
   | { do: 'erase'; what: string }
   | { do: 'token'; token: MapToken; reach: Reach | null }
   | { do: 'label'; at: number }
@@ -76,6 +78,8 @@ export class Studio {
   mode: Mode | 'off' = 'walk';
   look: Look = 'off';
   ability: Ability | null = null;
+  /** What the fog tool does. */
+  covering = false;
   characters: Character[] = [];
   encounters: Encounter[] = [];
   monsters: Monster[] = [];
@@ -130,13 +134,54 @@ export class Studio {
     this.stage.fit();
   }
   /** Make a change that can be undone. */
-  commit(map: GameMap, join = ''): void {
+  commit(map: GameMap, join = '', way: number[] = []): void {
     if (map === this.map) return;
+    const old = this.map;
+    // Characters uncover the fog when they move, and when a door opens. Not when the fog itself was changed.
+    if (
+      map.fog &&
+      map.fog === old.fog &&
+      (map.tokens !== old.tokens || map.walls !== old.walls || map.terrain !== old.terrain)
+    )
+      map = explore(map, [...way, ...this.eyes(map)]);
     this.history.set(map, join);
     this.keepPick();
     this.refresh();
     this.changed('map');
   }
+  /** The squares that the party looks from. */
+  private eyes(map: GameMap): number[] {
+    return map.tokens.filter((t) => this.scouts(t)).flatMap((t) => squaresOf(map, t));
+  }
+  /** Whether what it sees is seen by the party. A villain made as a character shows them nothing. */
+  private scouts(t: MapToken): boolean {
+    return t.ref?.type === 'character' && !t.hidden && this.fighter(t.id)?.side !== 'foes';
+  }
+  /** Cover the whole map, except what the characters see now. */
+  startFog(): void {
+    const map: GameMap = { ...this.map, fog: { seen: '', sight: this.map.fog?.sight ?? 'line' } };
+    this.commit(explore(map, this.eyes(map)));
+  }
+  fogSight(sight: NonNullable<GameMap['fog']>['sight']): void {
+    if (!this.map.fog) return;
+    const map: GameMap = { ...this.map, fog: { ...this.map.fog, sight } };
+    this.commit(explore(map, this.eyes(map)));
+  }
+  /** Uncover squares for the party, or cover them. */
+  fog(squares: Iterable<number>, covering = this.covering): void {
+    const list = [...squares];
+    this.commit(uncover(this.map, list, !covering));
+    this.fogNote = '';
+    const { fog } = this.forParty;
+    if (!covering && fog) {
+      const seen = seenOf(fog, this.map.terrain.length);
+      if (list.some((i) => !seen[i]))
+        this.fogNote =
+          'Part of that is behind a secret door, so the party still can’t see it. Change the door to a closed or open one first.';
+    }
+  }
+  /** What to say about the last use of the fog tool. */
+  fogNote = '';
   undo(): void {
     this.step(() => this.history.undo());
   }
@@ -202,7 +247,7 @@ export class Studio {
   /** The map for players. Reinforcements that are still to come would give the plan away. */
   forPlayers(map: GameMap): GameMap {
     const { fight } = this;
-    const m = M.playerMap(this.arrived(map), this.showMonsters);
+    const m = fogged(M.playerMap(this.arrived(map), this.showMonsters), map);
     if (!fight) return m;
     const later = new Set(fight.fighters.filter((x) => isWaiting(fight, x)).map((x) => x.id));
     return { ...m, tokens: m.tokens.filter((t) => !later.has(t.id)) };
@@ -482,6 +527,12 @@ export class Studio {
       return false;
     }
     switch (tool) {
+      case 'fog':
+        if (!map.fog) {
+          this.hint('First turn the fog on, under Fog.', true);
+          break;
+        }
+      // falls through
       case 'brush':
       case 'box':
       case 'room':
@@ -613,6 +664,7 @@ export class Studio {
         this.report();
         break;
       case 'box':
+      case 'fog':
       case 'room': {
         const b = M.boxOf(map, g.from.x, g.from.y, p.x, p.y);
         const f = map.feetPerSquare;
@@ -647,7 +699,12 @@ export class Studio {
     this.draft = null;
     if (g.do === 'box')
       this.commit(M.paint(map, M.inBox(map, M.boxOf(map, g.from.x, g.from.y, g.to.x, g.to.y)), this.ground));
-    else if (g.do === 'room')
+    else if (g.do === 'fog') {
+      const b = M.boxOf(map, g.from.x, g.from.y, g.to.x, g.to.y);
+      const at = this.squareAt(g.from);
+      if (b.w > 1 || b.h > 1) this.fog(M.inBox(map, b));
+      else if (at !== null) this.fog(roomAt(map, at));
+    } else if (g.do === 'room')
       this.commit(M.room(map, M.boxOf(map, g.from.x, g.from.y, g.to.x, g.to.y), this.ground || 'stone'));
     else if (g.do === 'wall')
       this.commit({ ...map, walls: setLine(map.walls, this.wallLine(g.from, g.to), 'wall') });
@@ -659,10 +716,18 @@ export class Studio {
         this.commit(M.editSquares(lifted, [to], (s) => ({ ...s, prop, turn })));
         this.choose({ kind: 'object', at: to });
       }
-    } else if (draft && !sameMap(draft, map)) this.commit(draft);
+    } else if (draft && !sameMap(draft, map)) {
+      const t = g.do === 'token' && draft.tokens.find((x) => x.id === g.token.id);
+      const way =
+        t && g.reach && map.fog && this.scouts(t)
+          ? wayTo(map, g.reach.cost, Math.floor(t.y) * map.width + Math.floor(t.x))
+          : [];
+      this.commit(draft, '', way);
+    }
     if (g.do === 'measure' || g.do === 'area' || g.do === 'aim') this.update();
     else {
       this.say();
+      if (g.do === 'fog' && this.fogNote) this.hint(this.fogNote, true);
       this.update();
     }
   }
@@ -945,6 +1010,7 @@ export class Studio {
   private paint(ctx: CanvasRenderingContext2D, px: number): void {
     const map = this.shown;
     const { seen, range, area, picked } = this;
+    drawFog(ctx, map, px, this.players ? DARK : 'rgba(16,10,34,.62)');
     if (seen) {
       const { inner } = this.memo('unseen', [seen, map.width, map.height], () => {
         const all = new Set<number>();
@@ -1117,7 +1183,7 @@ export class Studio {
       this.tag(ctx, `${squaresBetween(from, to) * f} ft.`, (a.x + b.x) / 2, (a.y + b.y) / 2);
       return;
     }
-    if (g?.do === 'box' || g?.do === 'room') {
+    if (g?.do === 'box' || g?.do === 'room' || g?.do === 'fog') {
       const b = M.boxOf(map, g.from.x, g.from.y, g.to.x, g.to.y);
       this.frame(ctx, b.x, b.y, b.w, b.h, px, 'rgba(242,194,48,.25)');
       this.tag(ctx, `${b.w * f} × ${b.h * f} ft.`, (b.x + b.w / 2) * px, (b.y + b.h / 2) * px);
@@ -1138,7 +1204,8 @@ export class Studio {
     if (tool === 'brush') {
       const n = this.size;
       this.frame(ctx, Math.round(p.x - n / 2), Math.round(p.y - n / 2), n, n, px);
-    } else if (tool === 'box' || tool === 'fill' || tool === 'room') this.frame(ctx, x, y, 1, 1, px);
+    } else if (tool === 'box' || tool === 'fill' || tool === 'room' || tool === 'fog')
+      this.frame(ctx, x, y, 1, 1, px);
     else if (tool === 'door') this.mark(ctx, nearestEdge(p.x, p.y, map.width, map.height), px);
     else if (tool === 'wall') {
       const l = this.wallLine(p, p);

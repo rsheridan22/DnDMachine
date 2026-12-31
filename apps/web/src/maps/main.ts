@@ -7,6 +7,7 @@ import { download } from '../shared/download.ts';
 import { picture } from './draw.ts';
 import * as F from './fight.ts';
 import { turnBar } from './fight-panel.ts';
+import { DARK } from './fog-draw.ts';
 import { generate, type DungeonOptions } from './generate.ts';
 import { newMap, resize } from './model.ts';
 import { layout, type Paper, type Turn } from './paging.ts';
@@ -137,7 +138,7 @@ async function sheetView(): Promise<void> {
   const map = panel.exportPlayers ? studio.forPlayers(studio.map) : studio.map;
   const l = layout(map.width, map.height, panel.paper, panel.turn);
   if (!small || small.map !== studio.map || small.grid !== panel.exportPlayers)
-    small = { map: studio.map, grid: panel.exportPlayers, image: thumbnail(map) };
+    small = { map: studio.map, grid: panel.exportPlayers, image: thumbnail(map, panel.exportPlayers) };
   const image = await small.image;
   if (!c.isConnected) return;
   const s = 600 / map.width;
@@ -163,9 +164,16 @@ async function sheetView(): Promise<void> {
   }
 }
 /** A small picture. Text would be too small to read, so labels are left out. */
-const thumbnail = (map: GameMap): Promise<HTMLCanvasElement> => {
+const thumbnail = (map: GameMap, players = false): Promise<HTMLCanvasElement> => {
   const px = [32, 16].find((n) => n * map.width <= 700) ?? 8;
-  return picture({ ...map, labels: [] }, { x: 0, y: 0, w: map.width, h: map.height }, px, false);
+  return picture(
+    { ...map, labels: [] },
+    { x: 0, y: 0, w: map.width, h: map.height },
+    px,
+    false,
+    0,
+    players ? DARK : '',
+  );
 };
 
 const newSeed = () => Math.random().toString(36).slice(2, 7);
@@ -487,8 +495,29 @@ const actions: Record<string, (v: string, s: Studio) => void> = {
     show();
   },
   'party-area': (v, s) => {
-    party.area(s, v ? s.stage.inView() : null);
-    note(v ? 'The party sees only this part of the map.' : 'The party sees the whole map.');
+    party.area(s, v === 'mine' ? s.stage.inView() : v === 'seen' ? 'seen' : null);
+    note(
+      v === 'mine'
+        ? 'The party sees only this part of the map.'
+        : v
+          ? 'The party screen shows what they discovered, as large as it fits.'
+          : 'The party sees the whole map.',
+    );
+  },
+  fog: (v, s) => {
+    if (v === 'on') s.startFog();
+    else if (v === 'all') s.fog(s.map.terrain.keys(), false);
+    else s.commit({ ...s.map, fog: undefined });
+    if (v === 'all' && s.fogNote) note(s.fogNote);
+    s.update();
+  },
+  'fog-do': (v, s) => {
+    s.covering = v === 'cover';
+    s.update();
+  },
+  'fog-tool': (_, s) => {
+    party.open = false;
+    actions.tool!('fog', s);
   },
   zoom: (v, s) => {
     if (v === 'fit') s.stage.fit();
@@ -691,17 +720,31 @@ const actions: Record<string, (v: string, s: Studio) => void> = {
     const px = tooLarge(s.map, panel.png) ? SIZES.findLast((n) => !tooLarge(s.map, n)) : panel.png;
     if (!px) return note('This map is too large for one picture.');
     void busy('Drawing the picture…', () =>
-      savePng(exported(s, players), px, s.grid, `${fileName(s.map.name)}${players ? '-players' : ''}.png`),
+      savePng(
+        exported(s, players),
+        px,
+        s.grid,
+        `${fileName(s.map.name)}${players ? '-players' : ''}.png`,
+        players ? DARK : '',
+      ),
     );
   },
   print: (_, s) => {
     const l = layout(s.map.width, s.map.height, panel.paper, panel.turn);
     // A map's name can give something away, so the players' printout leaves it out.
     void busy('Drawing the sheets…', () =>
-      printMap(exported(s, panel.exportPlayers), l, s.grid, panel.exportPlayers ? '' : s.map.name, (n) => {
-        panel.busy = `Sheet ${n} of ${l.sheets.length}…`;
-        $('busy').textContent = panel.busy;
-      }),
+      printMap(
+        exported(s, panel.exportPlayers),
+        l,
+        s.grid,
+        panel.exportPlayers ? '' : s.map.name,
+        (n) => {
+          panel.busy = `Sheet ${n} of ${l.sheets.length}…`;
+          $('busy').textContent = panel.busy;
+          // White on paper: black would use up the ink.
+        },
+        panel.exportPlayers ? '#fff' : '',
+      ),
     );
   },
 };
@@ -799,6 +842,8 @@ document.addEventListener('input', (e) => {
       return s.fight && s.token
         ? setFight(F.update(s.fight, s.token.id, { reacted: el.checked || undefined }))
         : undefined;
+    case 'fog-sight':
+      return s.fogSight(el.value === 'line' || el.value === 'hand' ? el.value : Number(el.value));
     case 'grid':
       s.grid = el.checked;
       return s.update();

@@ -38,8 +38,8 @@ export interface SentNow {
   words: string;
   monsters: boolean;
   grid: boolean;
-  /** The part to show. All of it when null. */
-  area: Rect | null;
+  /** The part to show: all of it when null, or as much as the party has discovered. */
+  area: Rect | 'seen' | null;
   tokens: MapToken[];
   marks: Record<string, Mark>;
   fight: { round: number; turn: string | null; order: Seen[] } | null;

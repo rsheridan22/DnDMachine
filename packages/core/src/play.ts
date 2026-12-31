@@ -193,6 +193,14 @@ export function readMap(input: unknown): GameMap {
         : {}),
       ...(t?.hidden ? { hidden: true } : {}),
     })),
+    ...(x.fog && typeof x.fog === 'object'
+      ? {
+          fog: {
+            seen: text(x.fog.seen, Math.ceil((width * height) / 4)).replace(/[^0-9a-f]/g, '0'),
+            sight: ['line', 'hand'].includes(x.fog.sight) ? x.fog.sight : int(x.fog.sight, 5, 1000, 60),
+          },
+        }
+      : {}),
   };
 }
 

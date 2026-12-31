@@ -1,6 +1,7 @@
 // What is on a map and how it changes. Every function returns a new map and leaves the old one alone, which is
 // what makes undo simple. No page code.
 import { newId, type GameMap, type MapToken } from '@dnd/core';
+import { seenOf, writeSeen } from './fog.ts';
 import { clearInside, edgesOf, mergeWalls, setLine, steps, type Wall } from './walls.ts';
 
 export interface Kind {
@@ -230,6 +231,14 @@ export function resize(map: GameMap, width: number, height: number, dx = 0, dy =
   const cut = (n: number, max: number) => Math.min(max, Math.max(0, n));
   const out = (x: number, y: number) => x < 0 || y < 0 || x > width || y > height;
   const next = { ...map, width, height, terrain };
+  if (map.fog) {
+    const old = seenOf(map.fog, map.terrain.length);
+    const seen = Uint8Array.from(terrain, (_, i) => {
+      const [x, y] = [(i % width) - dx, Math.floor(i / width) - dy];
+      return inside(map, x, y) ? old[y * map.width + x]! : 0;
+    });
+    next.fog = { ...map.fog, seen: writeSeen(seen) };
+  }
   return {
     ...next,
     walls: mergeWalls(
