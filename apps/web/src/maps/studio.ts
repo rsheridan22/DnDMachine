@@ -16,9 +16,22 @@ import { aim, byHand, caught, covered, shapeName, type Kind, type Placed } from 
 import { characterSize, fromCharacter, fromMonster, type Creature } from './creature.ts';
 import { drawLabel, drawToken, drawTop, labelBox } from './draw.ts';
 import { marksOf } from './fight-panel.ts';
-import { isWaiting, plainName, speedsNow } from './fight.ts';
-import { explore, fogged, roomAt, seenOf, squaresOf, uncover, wayTo } from './fog.ts';
-import { DARK, drawFog } from './fog-draw.ts';
+import { has, isWaiting, plainName, speedsNow } from './fight.ts';
+import {
+  explore,
+  fogged,
+  lightsOf,
+  look,
+  roomAt,
+  seenOf,
+  squaresOf,
+  uncover,
+  wayTo,
+  writeSeen,
+  type Eye,
+  type Light,
+} from './fog.ts';
+import { DARK, drawFog, SHADE } from './fog-draw.ts';
 import { History } from './history.ts';
 import { drawMarks } from './marks.ts';
 import { feetTo, squaresBetween, squaresFrom, within, type Point } from './measure.ts';
@@ -80,6 +93,8 @@ export class Studio {
   ability: Ability | null = null;
   /** What the fog tool does. */
   covering = false;
+  /** Whether the map is dark once the fog is turned on. */
+  startDark = false;
   characters: Character[] = [];
   encounters: Encounter[] = [];
   monsters: Monster[] = [];
@@ -134,7 +149,7 @@ export class Studio {
     this.stage.fit();
   }
   /** Make a change that can be undone. */
-  commit(map: GameMap, join = '', way: number[] = []): void {
+  commit(map: GameMap, join = '', way: Eye[] = []): void {
     if (map === this.map) return;
     const old = this.map;
     // Characters uncover the fog when they move, and when a door opens. Not when the fog itself was changed.
@@ -143,15 +158,57 @@ export class Studio {
       map.fog === old.fog &&
       (map.tokens !== old.tokens || map.walls !== old.walls || map.terrain !== old.terrain)
     )
-      map = explore(map, [...way, ...this.eyes(map)]);
+      map = explore(map, [...way, ...this.eyes(map)], this.lights(map));
     this.history.set(map, join);
     this.keepPick();
     this.refresh();
     this.changed('map');
   }
-  /** The squares that the party looks from. */
-  private eyes(map: GameMap): number[] {
-    return map.tokens.filter((t) => this.scouts(t)).flatMap((t) => squaresOf(map, t));
+  /** The party's eyes. */
+  private eyes(map: GameMap): Eye[] {
+    return map.tokens.filter((t) => this.scouts(t)).map((t) => this.eye(map, t));
+  }
+  private eye(map: GameMap, t: MapToken): Eye {
+    const f = this.fighter(t.id);
+    return {
+      at: squaresOf(map, t),
+      dark: this.creature(t.ref)?.darkvision ?? 0,
+      light: t.light ?? 0,
+      blind: !!f && (!!f.dead || has(f, 'Blinded') || has(f, 'Unconscious')),
+    };
+  }
+  /** Light that the party can see. What a hidden creature carries, or one still to come, would give it away. */
+  private lights(map: GameMap): Light[] {
+    const { fight } = this;
+    const later = new Set(fight?.fighters.filter((x) => isWaiting(fight, x)).map((x) => x.id));
+    return lightsOf(
+      map,
+      map.tokens.filter((t) => !t.hidden && !later.has(t.id)),
+    );
+  }
+  /** What the party sees at this moment, or null when that is not kept: by hand, or without characters. */
+  private view(map: GameMap): Uint8Array | null {
+    const { fog, terrain, walls, tokens } = map;
+    if (!fog || fog.sight === 'hand') return null;
+    return this.memo(
+      'view',
+      [terrain, walls, tokens, map.feetPerSquare, fog.sight, fog.dark, this.fight, this.characters],
+      () => {
+        const eyes = this.eyes(map);
+        return eyes.length ? look(map, eyes, this.lights(map), new Uint8Array(terrain.length)) : null;
+      },
+    );
+  }
+  /** Whether the party sees a token now, or null when it isn't kept. */
+  inView(t: MapToken): boolean | null {
+    const view = this.view(this.map);
+    return view && squaresOf(this.map, t).some((i) => view[i]);
+  }
+  /** The party's characters on this map, with their darkvision. */
+  get party(): { token: MapToken; dark: number }[] {
+    return this.named(this.map)
+      .tokens.filter((t) => this.scouts(t))
+      .map((token) => ({ token, dark: this.creature(token.ref)?.darkvision ?? 0 }));
   }
   /** Whether what it sees is seen by the party. A villain made as a character shows them nothing. */
   private scouts(t: MapToken): boolean {
@@ -159,13 +216,18 @@ export class Studio {
   }
   /** Cover the whole map, except what the characters see now. */
   startFog(): void {
-    const map: GameMap = { ...this.map, fog: { seen: '', sight: this.map.fog?.sight ?? 'line' } };
-    this.commit(explore(map, this.eyes(map)));
+    const { fog } = this.map;
+    const dark = fog ? fog.dark : this.startDark;
+    const map: GameMap = {
+      ...this.map,
+      fog: { seen: '', sight: fog?.sight ?? 'line', ...(dark ? { dark } : {}) },
+    };
+    this.commit(explore(map, this.eyes(map), this.lights(map)));
   }
-  fogSight(sight: NonNullable<GameMap['fog']>['sight']): void {
+  setFog(change: Partial<NonNullable<GameMap['fog']>>): void {
     if (!this.map.fog) return;
-    const map: GameMap = { ...this.map, fog: { ...this.map.fog, sight } };
-    this.commit(explore(map, this.eyes(map)));
+    const map: GameMap = { ...this.map, fog: { ...this.map.fog, ...change } };
+    this.commit(explore(map, this.eyes(map), this.lights(map)));
   }
   /** Uncover squares for the party, or cover them. */
   fog(squares: Iterable<number>, covering = this.covering): void {
@@ -247,7 +309,9 @@ export class Studio {
   /** The map for players. Reinforcements that are still to come would give the plan away. */
   forPlayers(map: GameMap): GameMap {
     const { fight } = this;
-    const m = fogged(M.playerMap(this.arrived(map), this.showMonsters), map);
+    const m = fogged(M.playerMap(this.arrived(map), this.showMonsters), map, this.view(map), (t) =>
+      this.scouts(t),
+    );
     if (!fight) return m;
     const later = new Set(fight.fighters.filter((x) => isWaiting(fight, x)).map((x) => x.id));
     return { ...m, tokens: m.tokens.filter((t) => !later.has(t.id)) };
@@ -722,7 +786,7 @@ export class Studio {
         t && g.reach && map.fog && this.scouts(t)
           ? wayTo(map, g.reach.cost, Math.floor(t.y) * map.width + Math.floor(t.x))
           : [];
-      this.commit(draft, '', way);
+      this.commit(draft, '', t ? way.map((i) => ({ ...this.eye(map, t), at: [i] })) : []);
     }
     if (g.do === 'measure' || g.do === 'area' || g.do === 'aim') this.update();
     else {
@@ -1010,7 +1074,12 @@ export class Studio {
   private paint(ctx: CanvasRenderingContext2D, px: number): void {
     const map = this.shown;
     const { seen, range, area, picked } = this;
-    drawFog(ctx, map, px, this.players ? DARK : 'rgba(16,10,34,.62)');
+    if (this.players) drawFog(ctx, map, px, DARK, SHADE);
+    else {
+      const view = this.view(this.map);
+      const now = view ? this.memo('now', [view], () => ({ seen: writeSeen(view) })) : undefined;
+      drawFog(ctx, map, px, 'rgba(16,10,34,.55)', 'rgba(16,10,34,.3)', now);
+    }
     if (seen) {
       const { inner } = this.memo('unseen', [seen, map.width, map.height], () => {
         const all = new Set<number>();

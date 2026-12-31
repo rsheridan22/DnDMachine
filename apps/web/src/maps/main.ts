@@ -843,7 +843,15 @@ document.addEventListener('input', (e) => {
         ? setFight(F.update(s.fight, s.token.id, { reacted: el.checked || undefined }))
         : undefined;
     case 'fog-sight':
-      return s.fogSight(el.value === 'line' || el.value === 'hand' ? el.value : Number(el.value));
+      return s.setFog({
+        sight: el.value === 'line' || el.value === 'hand' ? el.value : Number(el.value),
+      });
+    case 'fog-dark':
+      if (s.map.fog) return s.setFog({ dark: el.checked || undefined });
+      s.startDark = el.checked;
+      return s.update();
+    case 'light':
+      return s.changeToken(el.dataset.v!, { light: Number(el.value) || undefined });
     case 'grid':
       s.grid = el.checked;
       return s.update();

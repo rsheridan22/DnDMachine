@@ -76,12 +76,13 @@ Done: homebrew subclasses, feats and spells (`apps/web/homebrew`). They use the 
 
 Done: the party screen (`apps/web/table`). The map page sends it only what players may see (`src/maps/party.ts`, `src/shared/screen.ts`). In the artifact it follows through the account's database, so it works on another device. In a browser on its own it works between windows of that browser.
 
-Done: fog of war (`src/maps/fog.ts`). It is saved with the map. Characters uncover it as they walk and when doors open, and the DM uncovers or covers rooms by hand. What is covered is taken out of the players' map before it is sent.
+Done: fog of war (`src/maps/fog.ts`). It is saved with the map. Characters uncover it as they walk and when doors open, and the DM uncovers or covers rooms by hand. On a dark map, each character sees by its own darkvision, by light that tokens carry, and by fires. Places the party left are shaded, and monsters that nobody sees now are taken out. What is covered is taken out of the players' map before it is sent.
 
 ### Known limits of the fog
 
-- It has two states. A discovered room stays lit when the party leaves, and monsters in it stay visible.
-- How far characters see is one setting for all, not each one's darkvision or light.
+- Dim light counts as seen. The disadvantage on Perception checks is left to the table.
+- Light spreads the same way in all directions, so a bullseye lantern has no cone. Magical darkness, fog clouds, blindsight and truesight are left out.
+- Darkvision comes from the character sheet. A Darkvision spell cast during play is not counted.
 
 ### Known limits of the party screen
 

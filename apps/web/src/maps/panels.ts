@@ -1,6 +1,6 @@
 // The panel beside the map, as HTML. Every action is a data-a attribute that main.ts carries out.
 import { inArtifact } from '../shared/host.ts';
-import type { Encounter, GameMap } from '@dnd/core';
+import type { Encounter, GameMap, MapToken } from '@dnd/core';
 import { crest } from '../characters/crest.js';
 import { esc } from '../shared/html.ts';
 import type { Ability } from './abilities.ts';
@@ -160,7 +160,12 @@ function tokenCard(s: Studio, p: Panel): string {
   const edit = saved
     ? ''
     : `<div class="row"><label>Name<input id="token-label" data-i="token-label" maxlength="80" value="${esc(t.label)}"></label></div>`;
-  const hide = check('token-hidden', 'Hidden from the party', !!t.hidden, 'data-i="token-hidden"');
+  const hide =
+    check('token-hidden', 'Hidden from the party', !!t.hidden, 'data-i="token-hidden"') +
+    (t.ref?.type === 'monster' && !t.hidden && s.inView(t) === false
+      ? '<p class="dim small" id="unseen">No character sees it now, so it is not on the party screen.</p>'
+      : '') +
+    (s.map.fog?.dark || t.light ? lightOf('token-light', 'Light it carries', t) : '');
   const size = `<label class="narrow">Squares wide<input id="token-size" data-i="token-size" type="number" min="0.5" max="10" step="0.5" value="${t.size}"></label>`;
   let play = '';
   if (c) {
@@ -279,10 +284,41 @@ function draw(s: Studio, p: Panel): string {
   }
 }
 
+const LIGHTS = [
+  [0, 'No light'],
+  [10, 'Candle, 10 ft.'],
+  [40, 'Torch or Light spell, 40 ft.'],
+  [60, 'Hooded lantern, 60 ft.'],
+  [120, 'Daylight spell, 120 ft.'],
+] as const;
+/** What a token carries. The feet are how far it reaches, half of that bright. */
+const lightOf = (id: string, name: string, t: MapToken) =>
+  `<label>${name}<select id="${id}" data-i="light" data-v="${esc(t.id)}">${LIGHTS.map(([n, text]) => option(String(n), text, n === (t.light ?? 0))).join('')}${LIGHTS.some(([n]) => n === (t.light ?? 0)) ? '' : option(String(t.light), `Light, ${t.light} ft.`, true)}</select></label>`;
+
+function darkPart(s: Studio): string {
+  const { fog } = s.map;
+  const on = fog ? !!fog.dark : s.startDark;
+  const tick = check('fog-dark', 'It is dark here', on, 'data-i="fog-dark"');
+  if (!fog || !on)
+    return `${tick}<p class="dim small">In the dark, characters need darkvision or a light to see.</p>`;
+  const blind = s.party.filter((x) => !x.dark && !x.token.light);
+  return `${tick}<h4>Who sees in the dark</h4>${
+    s.party
+      .map((x, i) =>
+        lightOf(
+          `light-${i}`,
+          `${esc(x.token.label)}, ${x.dark ? `darkvision ${x.dark} ft.` : 'no darkvision'}`,
+          x.token,
+        ),
+      )
+      .join('') || '<p class="dim">No characters are on the map yet.</p>'
+  }${blind.length ? `<p class="warn" id="blind">${esc(blind.map((x) => x.token.label).join(', '))} can only see what someone or something else lights.</p>` : ''}<p class="dim small">Fires on the map light 40 ft. To put a lantern on the floor or a torch in a monster’s hand, select its token.</p>`;
+}
+
 function fogPanel(s: Studio): string {
   const { fog } = s.map;
   if (!fog)
-    return `<p>With fog of war, the party sees only what it has discovered. You keep seeing the whole map, with the covered part shaded.</p>${button('fog', 'on', 'Turn the fog on', null, 'class="pri"')}<p class="dim small">Everything is covered at first, except what the characters on the map see.</p>`;
+    return `<p>With fog of war, the party sees only what it has discovered. You keep seeing the whole map, with the covered part shaded.</p>${darkPart(s)}${button('fog', 'on', 'Turn the fog on', null, 'class="pri"')}<p class="dim small">Everything is covered at first, except what the characters on the map see.</p>`;
   return `<div class="chips">${button('fog-do', 'uncover', 'Uncover', !s.covering)}${button('fog-do', 'cover', 'Cover', s.covering)}</div><label>Characters uncover, as they move<select id="fog-sight" data-i="fog-sight">${option('line', 'All they have in line of sight', fog.sight === 'line')}${[
     ...new Set([30, 60, 120, ...(typeof fog.sight === 'number' ? [fog.sight] : [])]),
   ]
@@ -290,7 +326,7 @@ function fogPanel(s: Studio): string {
     .map((n) => option(String(n), `What is within ${n} ft.`, fog.sight === n))
     .join(
       '',
-    )}${option('hand', 'Nothing: I do it by hand', fog.sight === 'hand')}</select></label><p class="dim small">Walls, shut doors and solid rock block their sight. Undo takes back a move together with what it uncovered.</p><div class="chips">${button('fog', 'all', 'Uncover everything')}${button('fog', 'on', 'Cover everything')}${button('fog', 'off', 'Turn the fog off')}</div><p class="dim small">“Cover everything” leaves what the characters see now.</p>`;
+    )}${option('hand', 'Nothing: I do it by hand', fog.sight === 'hand')}</select></label><p class="dim small">Walls, shut doors and solid rock block their sight. Undo takes back a move together with what it uncovered.</p>${fog.sight === 'line' ? darkPart(s) : ''}${fog.sight === 'hand' ? '' : '<p class="dim small">Places they have left are shaded, and the party screen leaves out monsters that none of them sees now.</p>'}<div class="chips">${button('fog', 'all', 'Uncover everything')}${button('fog', 'on', 'Cover everything')}${button('fog', 'off', 'Turn the fog off')}</div><p class="dim small">“Cover everything” leaves what the characters see now.</p>`;
 }
 
 function people(s: Studio, p: Panel): string {

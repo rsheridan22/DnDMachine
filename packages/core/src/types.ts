@@ -266,6 +266,8 @@ export interface MapToken {
   ref?: { type: 'character' | 'monster'; id: string };
   /** Players don't see it. */
   hidden?: boolean;
+  /** How many feet its light reaches: half of that bright, the rest dim. */
+  light?: number;
 }
 
 /** A square-grid map. Terrain is stored row by row, one entry for each square. */
@@ -280,8 +282,10 @@ export interface GameMap extends Entity {
   /**
    * Fog of war, when it is used. `seen` has four squares in each hexadecimal digit, 1 for what the party discovered.
    * `sight` is how far characters uncover it as they move: anything in line, a number of feet, or only by hand.
+   * With `dark` there is no light but what tokens carry and fires give, so darkvision counts.
+   * `now` is what the party sees at this moment. It is only in the map made for players, and never saved.
    */
-  fog?: { seen: string; sight: 'line' | 'hand' | number };
+  fog?: { seen: string; sight: 'line' | 'hand' | number; dark?: boolean; now?: { seen: string } };
 }
 
 /** One creature in a fight. `id` is its token on the map, so that moving and renaming stay the map's business. */

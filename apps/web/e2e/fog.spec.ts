@@ -132,3 +132,65 @@ test('fog covers the map, and lifts as the party moves and doors open', async ({
   await expect.poll(() => text(page)).toContain('Ogre');
   expect(await text(page)).not.toContain('Vault');
 });
+
+test('in the dark, the party sees by torchlight and loses sight of monsters', async ({ page }) => {
+  await page.goto('/');
+  await page.setInputFiles('#load', fixture('four-characters'));
+  await expect(page.locator('#list a').first()).toBeVisible();
+  const map = {
+    id: 'map-f',
+    name: 'Cave',
+    width: 30,
+    height: 10,
+    feetPerSquare: 5,
+    terrain: Array(300).fill('stone'),
+    walls: [],
+    labels: [],
+    tokens: [
+      { id: 'pc', x: 1, y: 4, size: 1, label: 'A', ref: { type: 'character', id: 'standin:fighter:3' } },
+      { id: 'o', x: 7, y: 4, size: 1, label: 'Ogre', ref: { type: 'monster', id: 'srd-ogre' } },
+      { id: 'c', x: 7, y: 6, size: 1, label: 'Chest' },
+    ],
+  };
+  await page.setInputFiles('#load', {
+    name: 'm.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({ format: 'dndmachine', v: 1, maps: [map] })),
+  });
+  await expect(page.locator('#msg')).toContainText('1 added');
+  await page.goto('/maps/index.html?id=map-f');
+  await page.click('#tool-fog');
+  await page.check('#fog-dark');
+  await page.click('#fog-on');
+  await expect(page.locator('#blind')).toBeVisible();
+  await page.click('#party-open');
+  await page.click('#monsters');
+  await page.click('#party-start-');
+  await expect(page.locator('#party-state')).toHaveText('The party sees this map.');
+  await page.click('#party-open');
+  expect(await text(page)).not.toContain('Ogre');
+
+  // A torch shows the ogre, 30 feet away.
+  await page.selectOption('#light-0', '40');
+  await expect(page.locator('#blind')).toHaveCount(0);
+  await expect.poll(() => text(page)).toContain('Ogre');
+
+  // Walking away hides it again, but the chest is remembered.
+  await page.click('#tool-select');
+  const drag = async (x: number, to: number) => {
+    await page.mouse.move(...(await at(page, x, 4)));
+    await page.mouse.down();
+    await page.mouse.move(...(await at(page, to, 4)), { steps: 5 });
+    await page.mouse.up();
+  };
+  await drag(7, 20);
+  await expect(page.locator('#unseen')).toBeVisible();
+  await expect.poll(() => text(page)).not.toContain('Ogre');
+  expect(await text(page)).toContain('Chest');
+
+  // With a torch of its own it is seen from afar.
+  await page.selectOption('#token-light', '40');
+  await expect.poll(() => text(page)).toContain('Ogre');
+  await page.click('#undo');
+  await expect.poll(() => text(page)).not.toContain('Ogre');
+});
