@@ -1,4 +1,5 @@
 // The panel beside the map, as HTML. Every action is a data-a attribute that main.ts carries out.
+import { inArtifact } from '../shared/host.ts';
 import type { Encounter, GameMap } from '@dnd/core';
 import { crest } from '../characters/crest.js';
 import { esc } from '../shared/html.ts';
@@ -355,7 +356,7 @@ function exportTab(s: Studio, p: Panel): string {
       '',
     )}</select></label><label>Turned<select id="turn" data-i="turn">${option('auto', 'whichever needs less paper', p.turn === 'auto')}${option('portrait', 'upright', p.turn === 'portrait')}${option('landscape', 'sideways', p.turn === 'landscape')}</select></label></div>
 <p id="sheets"><b>${n} ${n === 1 ? 'sheet' : 'sheets'}</b>${n > 1 ? `, ${l.cols} across and ${l.rows} down` : ''}, up to ${first.w} × ${first.h} squares on each.</p><canvas id="sheet-view" width="600" height="10" role="img" aria-label="How the sheets cover the map"></canvas>
-${n > MOST_SHEETS ? `<p class="warn">That is more than ${MOST_SHEETS} sheets. Choose larger paper, or make a smaller copy of the map.</p>` : ''}${button('print', '', 'Print', null, `class="pri" ${wait || (n > MOST_SHEETS ? 'disabled' : '')}`)}<p class="dim">In the print window choose “Actual size” or 100%, not “Fit to page”. Cut along the edge of the squares: ${MARGIN} in. is left free around them.</p><p role="status" id="busy">${esc(p.busy)}</p>`;
+${n > MOST_SHEETS ? `<p class="warn">That is more than ${MOST_SHEETS} sheets. Choose larger paper, or make a smaller copy of the map.</p>` : ''}${button('print', '', inArtifact ? 'Save a page to print' : 'Print', null, `class="pri" ${wait || (n > MOST_SHEETS ? 'disabled' : '')}`)}<p class="dim">${inArtifact ? 'Open the saved file in your browser, and it prints. ' : ''}In the print window choose “Actual size” or 100%, not “Fit to page”. Cut along the edge of the squares: ${MARGIN} in. is left free around them.</p><p role="status" id="busy">${esc(p.busy)}</p>`;
 }
 
 const TABS: [Tab, string][] = [
