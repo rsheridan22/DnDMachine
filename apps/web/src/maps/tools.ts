@@ -38,7 +38,7 @@ export const TOOLS: Tool[] = [
   },
   {
     id: 'pan',
-    name: 'Move view',
+    name: 'Move',
     key: 'H',
     safe: true,
     icon: '<path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/>',

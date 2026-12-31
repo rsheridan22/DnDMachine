@@ -854,7 +854,7 @@ export class Studio {
     const go = this.reach;
     if (go && go.ends.size > 1) this.squares(ctx, 'go', go.covers, px, 'rgba(70,150,255,.24)', '#9fd0ff');
     if (range?.long) this.squares(ctx, 'long', range.long, px, 'rgba(242,194,48,.08)', '#c9ae5c');
-    if (range) this.squares(ctx, 'near', range.near, px, 'rgba(242,194,48,.16)', '#ffdf70');
+    if (range) this.squares(ctx, 'near', range.near, px, area ? '' : 'rgba(242,194,48,.16)', '#ffdf70');
     if (area) {
       this.squares(
         ctx,

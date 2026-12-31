@@ -79,7 +79,7 @@ function numbers(c: Creature): string {
       ([k, n]) =>
         `<span><abbr title="${ABILITY[k as keyof typeof ABILITY]}">${k.toUpperCase()}</abbr> ${signed(n)}</span>`,
     )
-    .join('');
+    .join(' ');
   return `<dl class="nums"><div><dt>Armour class</dt><dd data-n="ac">${c.ac}</dd></div><div><dt>${c.type === 'character' ? 'Maximum HP' : 'Hit points'}</dt><dd data-n="hp">${c.hp}</dd></div><div><dt>Passive Perception</dt><dd data-n="pp">${c.passive}</dd></div>${c.dc.length ? `<div><dt>Spell DC</dt><dd data-n="dc">${esc(c.dc.join(', '))}</dd></div>` : ''}</dl>
 <p><b>Speed</b> <span data-n="speed">${esc(speedText(c.speeds))}</span>${c.darkvision ? ` <b>Darkvision</b> ${c.darkvision} ft.` : ''}</p><p class="saves"><b>Saves</b> ${saves}</p>`;
 }

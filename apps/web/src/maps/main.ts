@@ -20,7 +20,7 @@ import { fileName, printMap, savePng, SIZES, tooLarge } from './share.ts';
 import { Studio, type Look } from './studio.ts';
 import { texture } from './textures.ts';
 import { TOOLS, toolOf, type ToolId } from './tools.ts';
-import { setLine, type Door } from './walls.ts';
+import { mergeWalls, setLine, type Door } from './walls.ts';
 
 const library = new Library(browserBackend());
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -217,7 +217,9 @@ async function showStart(message = ''): Promise<void> {
   }
 }
 
-function openMap(map: GameMap, push = true): void {
+function openMap(saved: GameMap, push = true): void {
+  // Files from elsewhere may have a wall lying under a door.
+  const map = { ...saved, walls: mergeWalls(saved.walls) };
   if (push) history.pushState(null, '', `?id=${encodeURIComponent(map.id)}`);
   document.body.classList.add('editing');
   $('start').hidden = true;

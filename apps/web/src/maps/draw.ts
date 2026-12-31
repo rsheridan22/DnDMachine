@@ -73,6 +73,8 @@ export function drawGround(ctx: Ctx, scene: Scene, a: Area, px: number, grid: bo
     const mine = level(g);
     const shape = new Path2D();
     const border = new Path2D();
+    /** Where higher, dry ground meets sunken ground. */
+    const rim = new Path2D();
     const square = new Path2D();
     const add = (x: number, y: number, end: number) => {
       for (const p of [shape, square]) p.rect(x * px, y * px, (end - x) * px, px);
@@ -103,18 +105,20 @@ export function drawGround(ctx: Ctx, scene: Scene, a: Area, px: number, grid: bo
         // The side, clockwise round the square.
         const [ax, ay] = [x + (dx > 0 || dy > 0 ? 1 : 0), y + (dy > 0 || dx < 0 ? 1 : 0)];
         const [tx, ty] = [-dy, dx];
-        border.moveTo(ax * px, ay * px);
-        border.lineTo((ax + tx) * px, (ay + ty) * px);
+        for (const p of level(b) > mine && (g === 'pit' || !SUNKEN.has(b)) ? [border, rim] : [border]) {
+          p.moveTo(ax * px, ay * px);
+          p.lineTo((ax + tx) * px, (ay + ty) * px);
+        }
         if (!soft || level(b) > mine) continue;
         const across = dy !== 0;
         const at = across ? ay : ax;
         const reach = (t: number) => spill(across ? ax + tx * t : ay + ty * t, at, across);
-        // At each end the edge goes on, turns an outer corner, or closes up.
-        const goesOn = (s: number) =>
-          beyond(x, y, s * tx, s * ty) === g && over(x + s * tx, y + s * ty, dx, dy);
         const corner = (s: number) => over(x, y, s * tx, s * ty);
-        const open0 = goesOn(-1) || corner(-1);
-        const open1 = goesOn(1) || corner(1);
+        // Close up only where the same ground goes on but a wall stops it from spilling.
+        const open = (s: number) =>
+          beyond(x, y, s * tx, s * ty) !== g || beyond(x + s * tx, y + s * ty, dx, dy) !== null;
+        const open0 = open(-1);
+        const open1 = open(1);
         shape.moveTo(ax * px, ay * px);
         for (let k = 0; k <= 6; k++) {
           const t = k / 6;
@@ -168,7 +172,7 @@ export function drawGround(ctx: Ctx, scene: Scene, a: Area, px: number, grid: bo
       ctx.shadowColor = ctx.strokeStyle;
       ctx.shadowBlur = px * (g === 'pit' ? 0.6 : 0.32);
       ctx.shadowOffsetY = px * 0.06;
-      ctx.stroke(border);
+      ctx.stroke(rim);
       ctx.restore();
       if (g === 'pit')
         for (const [x, y] of list) {

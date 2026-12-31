@@ -76,7 +76,7 @@
 
 #studio {
   display: grid;
-  grid-template-columns: 158px minmax(0, 1fr) 350px;
+  grid-template-columns: 170px minmax(0, 1fr) 350px;
   height: calc(100dvh - 62px);
   min-height: 460px;
 }
@@ -134,7 +134,7 @@ kbd {
 }
 #board {
   position: relative;
-  background: light-dark(#cfc8d2, #0e0b11);
+  background: light-dark(#d9d6dc, #0e0b11);
   overflow: hidden;
 }
 #map {
@@ -490,7 +490,7 @@ abbr {
 }
 @media (max-width: 600px) {
   #top .bar strong {
-    flex: 1;
+    flex: 1 0 auto;
   }
   #top .bar #saved {
     display: block;
