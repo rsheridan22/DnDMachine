@@ -38,7 +38,7 @@ function covers(srd: Effect, mine: Effect): boolean {
       if (s.weapons && mine.weapons!.some((w) => !s.weapons!.includes(w))) return false;
       if (s.when && s.when !== mine.when) return false;
       if (typeof s.value !== typeof mine.value) return false;
-      return s.value === 'level' || s.value >= (mine.value as number);
+      return typeof s.value !== 'number' ? s.value === mine.value : s.value >= (mine.value as number);
     }
     case 'scoreAtLeast': {
       const s = srd as Of<'scoreAtLeast'>;
@@ -97,7 +97,7 @@ const isGood = (e: Effect) =>
   e.kind !== 'charges' &&
   e.kind !== 'vulnerable' &&
   e.kind !== 'weapon' &&
-  !((e.kind === 'bonus' || e.kind === 'scoreBonus') && e.value !== 'level' && e.value <= 0);
+  !((e.kind === 'bonus' || e.kind === 'scoreBonus') && typeof e.value === 'number' && e.value <= 0);
 
 /** Does this item do nothing else? Then its rarity is the price of this one effect. */
 const onlyThis = (i: Item, mine: Effect) =>

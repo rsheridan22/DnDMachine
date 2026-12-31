@@ -4,12 +4,12 @@ import { ABILITIES, DAMAGE_TYPES, type Effect } from '@dnd/core';
 import { ABN, SK } from '@dnd/core/engine';
 import { esc } from '../shared/html.ts';
 import { QUICK_WEAPONS, WEAPONS, type Quick } from './bases.ts';
-import { choiceOf, hint, isWeapon, problem, readBack, wording, type Row } from './effect-rows.ts';
+import { choiceOf, hint, isWeapon, problem, readBack, wording, type Owner, type Row } from './effect-rows.ts';
 
 const abilities = ABN as unknown as Record<string, string>;
 const skills = SK as unknown as string[];
 type Option = [value: string, label: string];
-type Target = { type: any; bases: string[] };
+type Target = Owner;
 
 const field = (row: Row, name: string) =>
   `id="e${row.key}-${name}" data-row="${row.key}" data-field="${name}"`;
@@ -90,111 +90,117 @@ export const suggestions = `<datalist id="adv-list">${ADVANTAGE.map((x) => `<opt
 
 function fields(row: Row, item: Target, open: (id: string) => boolean): string {
   const e: Effect = row.e;
+  /** The number, and what else a bonus needs. */
+  const target = (value: string): string => {
+    if (e.kind !== 'bonus') return value;
+    switch (row.choice) {
+      case 'ac':
+        return (
+          value +
+          select(
+            row,
+            'when',
+            'When it counts',
+            [
+              ['', 'Always'],
+              ['unarmored', 'While they wear no armour'],
+              ['no-shield', 'While they use no shield'],
+              ['unarmored-no-shield', 'With no armour and no shield'],
+            ],
+            e.when ?? '',
+          )
+        );
+      case 'saves':
+        return (
+          value +
+          select(
+            row,
+            'to',
+            'Which saves',
+            [['saves', 'All saving throws'], ...ABILITY.map(([a, n]): Option => [`save:${a}`, `${n} saves`])],
+            e.to,
+          )
+        );
+      case 'skill':
+        return (
+          value +
+          select(
+            row,
+            'to',
+            'Which skill',
+            [...skills.map((s): Option => [`skill:${s}`, s]), ['checks', 'Every ability check']],
+            e.to,
+          )
+        );
+      case 'magic':
+        return (
+          value +
+          select(
+            row,
+            'to',
+            'What it helps',
+            [
+              ['spellAttack', 'Spell attack rolls'],
+              ['spellDc', 'Spell save DC'],
+            ],
+            e.to,
+          )
+        );
+      case 'plus':
+      case 'attack':
+      case 'damage': {
+        const own = isWeapon(item);
+        return `${value}${
+          own
+            ? select(
+                row,
+                'scope',
+                'Which weapons',
+                [
+                  ['own', 'This weapon'],
+                  ['list', 'Weapons I choose'],
+                ],
+                e.weapons ? 'list' : 'own',
+              )
+            : ''
+        }${
+          e.weapons || !own
+            ? picker(
+                `w${row.key}`,
+                'Weapons this helps',
+                [...WEAPONS, 'Unarmed strike'],
+                QUICK_WEAPONS,
+                e.weapons ?? [],
+                open(`w${row.key}`),
+              )
+            : ''
+        }`;
+      }
+    }
+    return value;
+  };
   switch (e.kind) {
     case 'bonus': {
       const value =
-        e.value === 'level'
+        typeof e.value === 'string'
           ? ''
           : number(row, 'value', 'How much', e.value, -100, row.choice === 'hp' ? 100 : 30);
-      switch (row.choice) {
-        case 'ac':
-          return (
-            value +
-            select(
-              row,
-              'when',
-              'When it counts',
-              [
-                ['', 'Always'],
-                ['unarmored', 'While they wear no armour'],
-                ['no-shield', 'While they use no shield'],
-                ['unarmored-no-shield', 'With no armour and no shield'],
-              ],
-              e.when ?? '',
-            )
-          );
-        case 'saves':
-          return (
-            value +
-            select(
-              row,
-              'to',
-              'Which saves',
-              [
-                ['saves', 'All saving throws'],
-                ...ABILITY.map(([a, n]): Option => [`save:${a}`, `${n} saves`]),
-              ],
-              e.to,
-            )
-          );
-        case 'skill':
-          return (
-            value +
-            select(
-              row,
-              'to',
-              'Which skill',
-              [...skills.map((s): Option => [`skill:${s}`, s]), ['checks', 'Every ability check']],
-              e.to,
-            )
-          );
-        case 'magic':
-          return (
-            value +
-            select(
-              row,
-              'to',
-              'What it helps',
-              [
-                ['spellAttack', 'Spell attack rolls'],
-                ['spellDc', 'Spell save DC'],
-              ],
-              e.to,
-            )
-          );
-        case 'plus':
-        case 'attack':
-        case 'damage': {
-          const own = isWeapon(item);
-          return `${value}${
-            own
-              ? select(
-                  row,
-                  'scope',
-                  'Which weapons',
-                  [
-                    ['own', 'This weapon'],
-                    ['list', 'Weapons I choose'],
-                  ],
-                  e.weapons ? 'list' : 'own',
-                )
-              : ''
-          }${
-            e.weapons || !own
-              ? picker(
-                  `w${row.key}`,
-                  'Weapons this helps',
-                  [...WEAPONS, 'Unarmed strike'],
-                  QUICK_WEAPONS,
-                  e.weapons ?? [],
-                  open(`w${row.key}`),
-                )
-              : ''
-          }`;
-        }
-      }
-      return row.choice === 'hp' || e.value === 'level'
-        ? select(
-            row,
-            'level',
-            'Kind of bonus',
-            [
-              ['', 'A number'],
-              ['1', '1 for each level'],
-            ],
-            e.value === 'level' ? '1' : '',
-          ) + value
-        : value;
+      const kinds: Option[] = [
+        ['', 'A number'],
+        ['1', '1 for each level'],
+        ...(item.type === 'Feature' && row.choice !== 'pb'
+          ? [['pb', 'Proficiency bonus'] as Option, ...ABILITY.map(([a, n]): Option => [a, `${n} modifier`])]
+          : []),
+      ];
+      const kind = select(
+        row,
+        'level',
+        'Kind of bonus',
+        kinds,
+        e.value === 'level' ? '1' : typeof e.value === 'string' ? e.value : '',
+      );
+      if (item.type === 'Feature' && row.choice !== 'pb') return kind + target(value);
+      return row.choice === 'hp' || typeof e.value === 'string' ? kind + target(value) : target(value);
     }
     case 'scoreAtLeast':
       return (
@@ -278,6 +284,54 @@ function fields(row: Row, item: Target, open: (id: string) => boolean): string {
           e.finesse ? '1' : '',
         )
       );
+    case 'proficiency': {
+      const [what, name = ''] = [e.in.split(':')[0]!, e.in.split(':').slice(1).join(':')];
+      const lists: Record<string, Option[]> = {
+        skill: skills.map((s) => [s, s]),
+        save: ABILITY,
+        armor: [
+          ['light', 'Light armour'],
+          ['medium', 'Medium armour'],
+          ['heavy', 'Heavy armour'],
+          ['shield', 'Shields'],
+        ],
+        weapon: [
+          ['all', 'Simple and martial'],
+          ['simple', 'Simple'],
+        ],
+      };
+      return (
+        select(
+          row,
+          'in-kind',
+          'In what',
+          [
+            ['skill', 'A skill'],
+            ['save', 'Saving throws'],
+            ['armor', 'Armour'],
+            ['weapon', 'Weapons'],
+            ['tool', 'A tool or instrument'],
+            ['lang', 'A language'],
+          ],
+          what,
+        ) +
+        (lists[what]
+          ? select(row, 'in', 'Which', lists[what], name)
+          : words(row, 'in', 'Its name', name, 60)) +
+        (what === 'skill'
+          ? select(
+              row,
+              'expertise',
+              'How good',
+              [
+                ['', 'Proficient'],
+                ['1', 'Expertise (twice the bonus)'],
+              ],
+              e.expertise ? '1' : '',
+            )
+          : '')
+      );
+    }
     case 'charges': {
       const b = readBack(e.back);
       return (

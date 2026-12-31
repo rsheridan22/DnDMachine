@@ -8,6 +8,7 @@ One menu leads to every tool:
 - **Maps**: draw or generate a map, place characters and monsters, and show movement, reach, line of sight and spell areas.
 - **Encounters**: pick monsters that fit the party and each other, or describe the fight in words, then simulate it.
 - **Magic items**: 304 from the free rules, and a designer that compares yours with them.
+- **Homebrew**: your own subclasses, feats and spells. They can be chosen in the builder and change the sheet's numbers.
 - **Campaigns**: the party, the adventure scene by scene, its maps, encounters and treasure, and a session log on one page.
 - **Fights**: run an encounter on its map, with initiative, turns, movement, hit points, conditions, death saves and reinforcements.
 

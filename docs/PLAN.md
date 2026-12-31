@@ -36,7 +36,7 @@ Done when: every current builder feature works in the new app, and a +1 sword an
 
 ### Known limits after phase 1
 
-- Effects cover magic items. Feats and class features still have their numbers inside the engine.
+- Effects cover magic items and homebrew. The feats and class features of the free rules still have their numbers inside the engine.
 - Class or species requirements for attunement ("by a Wizard") are not checked.
 - Effects that depend on the moment are shown as text, not calculated.
 - `packages/core/src/engine` and `apps/web/src/characters/builder.js` are carried over without types.
@@ -57,7 +57,6 @@ Order if they can't all run at once: encounters, items, maps.
 - Simulated win rates are estimates. There are no positions, and most control and support spells are left out. Spellcasting monsters are too weak, because the data has no spell lists for them. Legendary actions are assumed to be 3 each round.
 - The encounter description is read with a fixed word list, not by an AI.
 - Maps have no fog of war, and spell areas ignore height.
-- Homebrew subclasses, feats and spells are text only.
 
 ## Phase 3: joining up
 
@@ -66,6 +65,14 @@ Done: one menu on every page, encounters placed on a map with later arrivals lab
 Done: running a fight on the map. It is a record of its own (`Fight` in core, rules in `apps/web/src/maps/fight.ts`), so the map's Undo never changes hit points.
 
 Done: campaigns. A campaign holds ids, never copies, so one map can be in several. A tool opened from a campaign has `?campaign=` in its address, and what is made there is added (`apps/web/src/shared/campaign.ts`).
+
+Done: homebrew subclasses, feats and spells (`apps/web/homebrew`). They use the same effects as items. A character keeps its own copy in `brew`, and the page offers an update when the original changes.
+
+### Known limits of homebrew
+
+- A subclass can't add spell slots to a class that has none.
+- Extra attacks and new choices to pick from ("choose one of three") are words only.
+- The fight simulation counts what is in the sheet's numbers. Other homebrew features are on its "left out" list.
 
 ### Known limits of a fight
 

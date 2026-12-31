@@ -27,18 +27,8 @@ const damage = (a: Attack) =>
   `${a.d ? a.d + (a.b ? signed(a.b) : '') : Math.max(0, a.b)} ${a.t.toLowerCase()}${attackNotes(a)}`;
 const attack = (a: Attack) => `${a.hit === null ? a.dc : `${signed(a.hit)} to hit`}, ${damage(a)}`;
 
-export function preview(character: Character, item: Item, base?: string): Preview {
-  const start = structuredClone(character);
-  const carried = start.carried.filter((x) => x.id === item.id).length;
-  start.carried = start.carried.filter((x) => x.id !== item.id);
-  const with_ = structuredClone(start);
-  const before = sheetOf(start);
-  const entry = carry(with_, before, item, base);
-  const at = with_.carried.push(entry) - 1;
-  // Ask for attunement even when there is no room, so the sheet itself says what is wrong.
-  if (item.attunement) entry.attuned = true;
-  const after = sheetOf(with_);
-
+/** Every number on the sheet that differs, apart from attacks. */
+export function numbersBetween(before: Sheet, after: Sheet): Change[] {
   const changes: Change[] = [];
   const number = (what: string, a: number, b: number, show: (n: number) => string = String) => {
     if (a !== b) changes.push({ what, before: show(a), after: show(b), good: b > a });
@@ -107,6 +97,23 @@ export function preview(character: Character, item: Item, base?: string): Previe
   list('Vulnerabilities', before.magic.vulnerable, after.magic.vulnerable, false);
   const advantage = (s: Sheet) => s.magic.advantage.map((x) => x.on);
   list('Advantage on', advantage(before), advantage(after), true);
+  return changes;
+}
+export const attackText = attack;
+
+export function preview(character: Character, item: Item, base?: string): Preview {
+  const start = structuredClone(character);
+  const carried = start.carried.filter((x) => x.id === item.id).length;
+  start.carried = start.carried.filter((x) => x.id !== item.id);
+  const with_ = structuredClone(start);
+  const before = sheetOf(start);
+  const entry = carry(with_, before, item, base);
+  const at = with_.carried.push(entry) - 1;
+  // Ask for attunement even when there is no room, so the sheet itself says what is wrong.
+  if (item.attunement) entry.attuned = true;
+  const after = sheetOf(with_);
+
+  const changes = numbersBetween(before, after);
 
   // The item's own attack is compared with the ordinary weapon it is made from.
   const mine = (after.mx as { at: number; name: string }[]).find((x) => x.at === at);

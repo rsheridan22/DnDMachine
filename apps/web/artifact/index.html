@@ -58,8 +58,8 @@
       // and to offer downloads, because only the outer page can. The other half is src/shared/host.ts.
       const frame = document.getElementById('page');
       const say = (t) => (document.getElementById('note').textContent = t);
-      const PAGES = ['campaigns', 'characters', 'maps', 'encounters', 'items'];
-      const KINDS = ['characters', 'items', 'encounters', 'maps', 'fights', 'campaigns'];
+      const PAGES = ['campaigns', 'characters', 'maps', 'encounters', 'items', 'homebrew'];
+      const KINDS = ['characters', 'items', 'homebrew', 'encounters', 'maps', 'fights', 'campaigns'];
       const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
       /** One more try after a passing fault. */
       const twice = (f) =>

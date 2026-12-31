@@ -1,4 +1,5 @@
-import { GEAR, META, SPELL, sg } from './tables.js';
+import { describeEffect } from '../effects.ts';
+import { GEAR, META, sg } from './tables.js';
 // "Your turn": what this character can do as an action, on a hit, as a bonus action, for free and as a reaction.
 // Item: {s:slot, n:name, t:text, cost:text, u:resource, k:how many, at:attack to roll, x:times}
 export const SLOTN = {
@@ -69,7 +70,16 @@ export const MAST = {
   Topple: 'Constitution save or it falls Prone.',
   Vex: 'if it takes damage, you have Advantage on your next attack against it before the end of your next turn.',
 };
+const short = (t) => {
+  if (t.length <= 320) return t;
+  const cut = t.slice(0, 320),
+    end = cut.lastIndexOf('. ');
+  return (
+    (end > 80 ? cut.slice(0, end + 1) : cut.slice(0, cut.lastIndexOf(' ')) + '…') + ' More under Features.'
+  );
+};
 export function turns(r, c) {
+  const { SPELL } = r;
   const L = r.L,
     m = r.m,
     pb = r.pb,
@@ -817,7 +827,16 @@ export function turns(r, c) {
             cost: k === 0 ? 'free' : e.cost || 'see the item',
           });
         }
-  r.extra = r.CS.some((z) => z.own && !z.X) || c.cx.some((x) => /Feat/.test(x.k));
+  // homebrew features
+  for (const f of r.traits || []) {
+    const { slot, text, effects, cost } = f.feature;
+    if (slot)
+      add(slot, f.name, short(text) || effects.map(describeEffect).join('. ') || 'See Features.', {
+        ...(f.uses ? { u: f.uses } : cost ? { u: cost.of, k: cost.n } : {}),
+        cost: !f.uses && cost && !r.res.some((x) => x[0] == cost.of) ? cost.n + ' ' + cost.of : '',
+      });
+  }
+  r.extra = r.CS.some((z) => z.own && !z.X && !z.H) || c.cx.some((x) => /Feat/.test(x.k));
   return o;
 }
 // What a short rest gives back. The Short rest button uses the same lists.
@@ -827,6 +846,7 @@ export const SRALL = (r) => [
     'Adrenaline Rush',
     'Stroke of Luck',
     ...((r.CS.find((z) => z.k == 'bard')?.L || 0) >= 5 ? ['Inspiration'] : []),
+    ...(r.traits || []).filter((f) => f.uses && f.feature.uses.back == 'short').map((f) => f.uses),
   ],
   SRONE = ['Rages', 'Channel Divinity', 'Wild Shape', 'Second Wind'];
 export function rests(r, c) {

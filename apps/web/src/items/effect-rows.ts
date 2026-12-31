@@ -7,6 +7,8 @@ export interface Row {
   choice: string;
   e: Effect;
 }
+/** What an effect belongs to: an item, or a feature of a subclass or feat. */
+export type Owner = { type: Item['type'] | 'Feature'; bases?: string[] };
 export interface Choice {
   id: string;
   group: string;
@@ -23,6 +25,8 @@ const c = (group: string, id: string, label: string, help: string, start: Effect
   help,
   start,
 });
+/** Only a magic item can have these: a feature counts its own uses. */
+const ITEM_ONLY = ['weapon', 'charges'];
 export const CHOICES: Choice[] = [
   c('Attacks', 'plus', 'Magic weapon bonus', '+1, +2 or +3 to hit and to damage', bonus('attack')),
   c('Attacks', 'extraDamage', 'Extra damage on a hit', 'Such as 1d6 fire', {
@@ -99,11 +103,26 @@ export const CHOICES: Choice[] = [
     damage: 'Fire',
   }),
 ];
-export const choiceOf = (row: Row): Choice => CHOICES.find((x) => x.id === row.choice)!;
+/** A feature can also train its owner. */
+export const FEATURE_CHOICES: Choice[] = [
+  ...CHOICES.filter((x) => !ITEM_ONLY.includes(x.id)),
+  c(
+    'Abilities and skills',
+    'proficiency',
+    'Proficiency or a language',
+    'A skill, save, armour, weapons, tool',
+    {
+      kind: 'proficiency',
+      in: 'skill:Stealth',
+    },
+  ),
+];
+export const choiceOf = (row: Row): Choice =>
+  FEATURE_CHOICES.concat(CHOICES).find((x) => x.id === row.choice)!;
 
 let next = 1;
-export function newRow(choice: string, item?: Pick<Item, 'type'>): Row {
-  const e = structuredClone(CHOICES.find((x) => x.id === choice)!.start);
+export function newRow(choice: string, item?: Owner): Row {
+  const e = structuredClone(choiceOf({ choice } as Row).start);
   if (item && !isWeapon(item) && e.kind === 'bonus' && /^(attack|damage)$/.test(e.to)) e.weapons = [];
   return { key: next++, choice, e };
 }
@@ -141,7 +160,7 @@ export const toEffects = (rows: Row[]): Effect[] => structuredClone(rows.flatMap
 export const wording = (row: Row): string => rowEffects(row).map(describeEffect).join('. ');
 
 /** Weapons, and staffs or rods that can be used as one. */
-export const isWeapon = (item: Pick<Item, 'type'> & { bases?: string[] }): boolean =>
+export const isWeapon = (item: Owner): boolean =>
   item.type === 'Weapon' || (/^(Staff|Rod)$/.test(item.type) && !!item.bases?.length);
 
 // ---- charges are kept as text such as "1d6 + 1 at dawn"
@@ -179,7 +198,20 @@ export function setField(row: Row, field: string, value: string): void {
       e.spell = value; // "*" until another spell is named
       return;
     case 'level':
-      e.value = value ? 'level' : 5;
+      e.value = value === '1' ? 'level' : value || (e.to === 'hp' ? 5 : 1);
+      return;
+    case 'in-kind':
+      e.in =
+        { skill: 'skill:Stealth', save: 'save:wis', armor: 'armor:medium', weapon: 'weapon:all' }[value] ??
+        `${value}:`;
+      delete e.expertise;
+      return;
+    case 'in':
+      e.in = `${e.in.split(':')[0]}:${value}`;
+      return;
+    case 'expertise':
+      if (value) e.expertise = true;
+      else delete e.expertise;
       return;
     case 'when':
       if (value.trim()) e.when = value;
@@ -243,11 +275,11 @@ const whole = (x: unknown, lo: number, hi: number) =>
     : `Enter a whole number from ${lo < 0 ? `−${-lo}` : lo} to ${hi}.`;
 
 /** What must be put right before this can be saved, or an empty string. */
-export function problem(row: Row, item: Pick<Item, 'type'> & { bases?: string[] }): string {
+export function problem(row: Row, item: Owner): string {
   const { e } = row;
   switch (e.kind) {
     case 'bonus':
-      if (e.value !== 'level') {
+      if (typeof e.value === 'number') {
         const wrong = whole(e.value, -100, 100);
         if (wrong) return wrong;
         if (e.value === 0) return 'Enter a number other than 0.';
@@ -277,6 +309,8 @@ export function problem(row: Row, item: Pick<Item, 'type'> & { bases?: string[] 
       return whole(e.value, 1, 30);
     case 'weapon':
       return e.damage || e.finesse ? '' : 'Choose a damage type, Finesse or both.';
+    case 'proficiency':
+      return e.in.split(':')[1]?.trim() ? '' : 'Name it.';
     case 'charges': {
       const b = readBack(e.back);
       return (
@@ -298,8 +332,10 @@ export function problem(row: Row, item: Pick<Item, 'type'> & { bases?: string[] 
 }
 
 /** Something allowed that may not do what its maker expects. */
-export function hint(row: Row, item: Pick<Item, 'type'> & { bases?: string[] }, rows: Row[]): string {
+export function hint(row: Row, item: Owner, rows: Row[]): string {
   const { e } = row;
+  if (item.type === 'Feature')
+    return e.kind === 'spell' ? 'Always ready on their spell list. A cost is shown, not counted.' : '';
   if ((e.kind === 'extraDamage' || e.kind === 'weapon') && !isWeapon(item))
     return 'Only a weapon can do this by itself. On this item it is shown as words, and no attack changes.';
   if (e.kind === 'acBase' && item.type === 'Armor')

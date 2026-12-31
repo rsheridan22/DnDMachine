@@ -1,7 +1,17 @@
 // Turns the magic items a character carries into numbers. The rules engine asks this module; nothing else adds effects.
 import { srdItems } from '@dnd/content';
 import { GEAR } from './engine/tables.js';
-import type { BonusTarget, CarriedItem, Effect, Item, MagicSummary, When } from './types.ts';
+import type {
+  Ability,
+  Amount,
+  BonusTarget,
+  CarriedItem,
+  Effect,
+  Feature,
+  Item,
+  MagicSummary,
+  When,
+} from './types.ts';
 
 const byId = new Map(srdItems.map((i) => [i.id, i]));
 export const findItem = (id: string): Item | undefined => byId.get(id);
@@ -53,6 +63,23 @@ const weaponsInWords = (names: string[]) =>
   names.join(' or ').toLowerCase();
 const signed = (n: number) => (n < 0 ? '−' : '+') + Math.abs(n);
 
+export const amountInWords = (v: Amount): string =>
+  v === 'level'
+    ? '+1 for each level'
+    : v === 'pb'
+      ? '+your proficiency bonus'
+      : typeof v === 'string'
+        ? `+your ${FULL[v]} modifier (at least +1)`
+        : signed(v);
+function trainingInWords(x: string): string {
+  const [what, ...rest] = x.split(':');
+  const name = rest.join(':');
+  if (what === 'save') return `${FULL[name]} saves`;
+  if (what === 'armor') return name === 'shield' ? 'shields' : `${name} armour`;
+  if (what === 'weapon') return name === 'all' ? 'simple and martial weapons' : 'simple weapons';
+  return name;
+}
+
 /** One effect in words, for the sheet and the item editor. */
 export function describeEffect(e: Effect): string {
   switch (e.kind) {
@@ -62,7 +89,7 @@ export function describeEffect(e: Effect): string {
         : e.to.startsWith('skill:')
           ? e.to.slice(6)
           : TO[e.to];
-      return `${e.value === 'level' ? '+1 for each level' : signed(e.value)} to ${to}${e.weapons ? ` with ${weaponsInWords(e.weapons)}` : ''}${e.when ? WHEN[e.when] : ''}`;
+      return `${amountInWords(e.value)} to ${to}${e.weapons ? ` with ${weaponsInWords(e.weapons)}` : ''}${e.when ? WHEN[e.when] : ''}`;
     }
     case 'scoreAtLeast':
       return `${FULL[e.ability]} becomes ${e.value}, unless yours is higher`;
@@ -90,6 +117,10 @@ export function describeEffect(e: Effect): string {
       return [e.damage && `Deals ${e.damage.toLowerCase()} damage`, e.finesse && 'has Finesse']
         .filter(Boolean)
         .join(' and ');
+    case 'proficiency':
+      return e.in.startsWith('lang:')
+        ? `You know ${trainingInWords(e.in)}`
+        : `${e.expertise ? 'Expertise' : 'Proficiency'} ${/^(armor|weapon)/.test(e.in) ? 'with' : 'in'} ${trainingInWords(e.in)}`;
     case 'charges':
       return `${e.max} charges${e.back === 'never' ? ', which do not come back' : `, regains ${e.back}`}`;
     case 'spell':
@@ -110,7 +141,23 @@ export interface ActiveItem {
   live: boolean;
 }
 
+/** A homebrew feature the character has. */
+export interface ActiveFeature {
+  name: string;
+  /** The subclass or feat it comes from. */
+  source: string;
+  feature: Feature;
+  /** Casting ability for spells it gives. */
+  cast?: Ability;
+  /** The name its uses are counted under. */
+  uses?: string;
+}
+
 export class ActiveEffects {
+  features: ActiveFeature[] = [];
+  /** The engine fills these in as soon as it knows them. */
+  pb = 0;
+  mods: Partial<Record<Ability, number>> = {};
   items: ActiveItem[] = [];
   idle: MagicSummary['idle'] = [];
   attuned = 0;
@@ -153,13 +200,28 @@ export class ActiveEffects {
     return this.items.some((x) => x.live);
   }
   /** Effects that apply to the character. */
-  *all(): Generator<{ e: Effect; from: ActiveItem }> {
+  *all(): Generator<{ e: Effect; from: ActiveItem | ActiveFeature }> {
     for (const from of this.items) if (from.live) for (const e of from.item.effects) yield { e, from };
+    for (const from of this.features) for (const e of from.feature.effects) yield { e, from };
   }
   of<K extends Effect['kind']>(kind: K): (Effect & { kind: K })[] {
     return [...this.all()].filter((x) => x.e.kind === kind).map((x) => x.e as Effect & { kind: K });
   }
-  private worth = (v: number | 'level') => (v === 'level' ? this.level : v);
+  worth = (v: Amount): number =>
+    typeof v === 'number'
+      ? v
+      : v === 'level'
+        ? this.level
+        : v === 'pb'
+          ? this.pb
+          : Math.max(1, this.mods[v] ?? 0);
+  /** "magic items", "features" or both, for the note on where a bonus comes from. */
+  source(to: BonusTarget): string {
+    const from = [...this.all()].filter(({ e }) => e.kind === 'bonus' && e.to === to).map((x) => x.from);
+    return [from.some((x) => 'item' in x) && 'magic items', from.some((x) => 'feature' in x) && 'features']
+      .filter(Boolean)
+      .join(' and ');
+  }
 
   /** The total bonus to one thing. Attack and damage bonuses of a weapon itself are left out: see `weapon`. */
   sum(to: BonusTarget): number {
@@ -181,7 +243,8 @@ export class ActiveEffects {
     let n = 0;
     for (const { e, from } of this.all()) {
       if (e.kind !== 'bonus' || e.to !== to) continue;
-      if (e.weapons ? e.weapons.includes(base) : from === own || !from.base) n += this.worth(e.value);
+      if (e.weapons ? e.weapons.includes(base) : from === own || !('base' in from && from.base))
+        n += this.worth(e.value);
     }
     return n;
   }
@@ -199,6 +262,9 @@ export class ActiveEffects {
       active: this.items
         .filter((x) => x.live)
         .map((x) => ({ name: x.name, effects: x.item.effects.map(describeEffect) })),
+      features: this.features
+        .filter((x) => x.feature.effects.length)
+        .map((x) => ({ name: x.name, effects: x.feature.effects.map(describeEffect) })),
       idle: this.idle,
       advantage: [...this.all()].flatMap(({ e, from }) =>
         e.kind === 'advantage' ? [{ on: e.on, from: from.name }] : [],

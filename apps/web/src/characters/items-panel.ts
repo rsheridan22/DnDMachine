@@ -92,10 +92,9 @@ export const attackNotes = (a: Attack): string =>
   (a.more ?? []).map((m) => ` plus ${m.dice} ${m.type.toLowerCase()}${m.when ? ` ${m.when}` : ''}`).join('');
 
 export function magicSheet(sheet: Sheet): string {
-  if (!sheet.magic.active.length) return '';
-  return `<section class="grp"><h3>Magic items in use</h3><dl>${sheet.magic.active.map((x) => `<div><dt>${esc(x.name)}</dt><dd>${esc(x.effects.join('. ')) || 'Changes no numbers.'}</dd></div>`).join('')}${extras(
-    sheet,
-  )
+  const more = extras(sheet);
+  if (!sheet.magic.active.length && !more.length) return '';
+  return `<section class="grp"><h3>${sheet.magic.active.length ? 'Magic items in use' : 'Always on'}</h3><dl>${sheet.magic.active.map((x) => `<div><dt>${esc(x.name)}</dt><dd>${esc(x.effects.join('. ')) || 'Changes no numbers.'}</dd></div>`).join('')}${more
     .map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`)
     .join('')}</dl></section>`;
 }

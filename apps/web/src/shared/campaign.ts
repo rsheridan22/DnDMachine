@@ -55,7 +55,9 @@ export async function joinCampaign(
 /** The menu keeps the campaign on the way to the other tools. */
 export function menuFor(to: string): void {
   for (const a of document.querySelectorAll<HTMLAnchorElement>('#main-menu a')) {
-    const at = /^\.\.\/(characters|maps|encounters|items)\/index\.html/.exec(a.getAttribute('href')!);
+    const at = /^\.\.\/(characters|maps|encounters|items|homebrew)\/index\.html/.exec(
+      a.getAttribute('href')!,
+    );
     if (at) a.href = withCampaign(at[0], to);
   }
 }

@@ -29,13 +29,20 @@ const DICE = /^\d{1,2}d\d{1,3}$/;
 const TARGET =
   /^(ac|saves|save:(str|dex|con|int|wis|cha)|checks|skill:[A-Z][A-Za-z ]{2,20}|initiative|hp|speed|spellAttack|spellDc|pb|attack|damage)$/;
 
+const TRAINING =
+  /^(skill:[A-Z][A-Za-z ]{2,20}|save:(str|dex|con|int|wis|cha)|armor:(light|medium|heavy|shield)|weapon:(simple|all)|(tool|lang):[^|\n]{1,60})$/;
+
 export function readEffect(x: any): Effect | null {
   if (!x || typeof x !== 'object') return null;
   const ability = ABILITIES.includes(x.ability) ? x.ability : null;
   switch (x.kind) {
     case 'bonus': {
-      const value = x.value === 'level' ? 'level' : num(x.value, -100, 100);
-      if (!value || !TARGET.test(x.to)) return null;
+      const value =
+        x.value === 'level' || x.value === 'pb' || ABILITIES.includes(x.value)
+          ? x.value
+          : num(x.value, -100, 100);
+      // The proficiency bonus is worked out first, so it can't depend on the others.
+      if (!value || !TARGET.test(x.to) || (x.to === 'pb' && typeof value === 'string')) return null;
       const e: Effect = {
         kind: 'bonus',
         to: x.to,
@@ -94,6 +101,14 @@ export function readEffect(x: any): Effect | null {
         ...(x.damage ? { damage: text(x.damage, 40) as 'Radiant' } : {}),
         ...(x.finesse ? { finesse: true } : {}),
       };
+    case 'proficiency':
+      return TRAINING.test(x.in)
+        ? {
+            kind: 'proficiency',
+            in: x.in,
+            ...(x.expertise && x.in.startsWith('skill:') ? { expertise: true } : {}),
+          }
+        : null;
     case 'charges': {
       const max = num(x.max, 1, 999);
       const back = text(x.back, 60);

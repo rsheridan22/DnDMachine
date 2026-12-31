@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Homebrew · DnDMachine</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700;800&family=Grenze+Gotisch:wght@500;700&display=swap"
+    />
+    <link rel="stylesheet" href="../src/characters/builder.css" />
+    <link rel="stylesheet" href="../src/items/items.css" />
+    <link rel="stylesheet" href="../src/homebrew/homebrew.css" />
+  </head>
+  <body>
+    <header id="top">
+      <div class="wrap">
+        <div class="who">
+          <h1 id="title" tabindex="-1">Homebrew</h1>
+          <p id="line">Your own subclasses, feats and spells.</p>
+        </div>
+      </div>
+    </header>
+    <main id="main" class="wrap"></main>
+    <div id="roll" role="status" hidden></div>
+    <dialog id="dlg" aria-labelledby="dlg-h"></dialog>
+    <footer>
+      <div class="wrap">
+        <p>
+          This work includes material from the System Reference Document 5.2.1 (“SRD 5.2.1”) by Wizards of the
+          Coast LLC, available at <a href="https://www.dndbeyond.com/srd">https://www.dndbeyond.com/srd</a>.
+          The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License,
+          available at
+          <a href="https://creativecommons.org/licenses/by/4.0/legalcode"
+            >https://creativecommons.org/licenses/by/4.0/legalcode</a
+          >.
+        </p>
+        <p>Unofficial; not affiliated with or endorsed by Wizards of the Coast.</p>
+      </div>
+    </footer>
+    <script type="module" src="../src/homebrew/main.ts"></script>
+  </body>
+</html>
