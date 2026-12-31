@@ -65,7 +65,7 @@ Done: one menu on every page, encounters placed on a map with later arrivals lab
 
 Done: running a fight on the map. It is a record of its own (`Fight` in core, rules in `apps/web/src/maps/fight.ts`), so the map's Undo never changes hit points.
 
-Next: group everything into a campaign.
+Done: campaigns. A campaign holds ids, never copies, so one map can be in several. A tool opened from a campaign has `?campaign=` in its address, and what is made there is added (`apps/web/src/shared/campaign.ts`).
 
 ### Known limits of a fight
 

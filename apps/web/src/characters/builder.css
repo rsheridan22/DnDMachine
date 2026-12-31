@@ -838,6 +838,7 @@ footer a {
   opacity: 0.75;
 }
 .chips + h2,
+#campaigns + h2,
 #list + h2 {
   margin-top: 28px;
 }
@@ -866,6 +867,12 @@ footer a {
   color: #fff;
   font-weight: 700;
   text-decoration: none;
+}
+#main-menu a.back {
+  max-width: 260px;
+  overflow: hidden;
+  white-space: nowrap;
+  color: #f2c230;
 }
 #main-menu a:hover {
   text-decoration: underline;

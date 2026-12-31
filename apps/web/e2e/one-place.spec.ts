@@ -6,6 +6,7 @@ test('the menu leads to every tool, and all share what is saved', async ({ page 
   const name = characters('four-characters')[0].name;
   await expect(page.locator('#list')).toContainText(name);
   for (const [link, at] of [
+    ['Campaigns', '/campaigns/'],
     ['Characters', '/characters/'],
     ['Maps', '/maps/'],
     ['Encounters', '/encounters/'],

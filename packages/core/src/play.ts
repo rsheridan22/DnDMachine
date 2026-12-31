@@ -2,6 +2,7 @@
 import {
   ABILITIES,
   type Ability,
+  type Campaign,
   type Encounter,
   type Fight,
   type GameMap,
@@ -191,6 +192,50 @@ export function readMap(input: unknown): GameMap {
         ? { ref: { type: t.ref.type, id: text(t.ref.id, 100) } }
         : {}),
     })),
+  };
+}
+
+export function readCampaign(input: unknown): Campaign {
+  const x = obj(input);
+  const ids = (v: unknown) => [
+    ...new Set(
+      list(v, 1000)
+        .map((i) => text(i, 100))
+        .filter(Boolean),
+    ),
+  ];
+  /** Two scenes with one id could not be told apart. */
+  const once = <T extends { id: string }>(l: T[]) => {
+    const seen = new Set<string>();
+    return l.filter((o) => !seen.has(o.id) && seen.add(o.id));
+  };
+  return {
+    id: id(x.id, 'camp'),
+    v: 1,
+    source: 'homebrew',
+    name: text(x.name, 120).trim() || 'Unnamed campaign',
+    characters: ids(x.characters),
+    encounters: ids(x.encounters),
+    maps: ids(x.maps),
+    items: ids(x.items),
+    scenes: once(
+      list(x.scenes, 500).map((s) => ({
+        id: id(s?.id, 'scene'),
+        title: text(s?.title, 300),
+        notes: text(s?.notes, 20000),
+        ...(s?.done ? { done: true } : {}),
+        ...(text(s?.encounterId, 80) ? { encounterId: text(s.encounterId, 80) } : {}),
+        ...(text(s?.mapId, 80) ? { mapId: text(s.mapId, 80) } : {}),
+      })),
+    ),
+    sessions: once(
+      list(x.sessions, 1000).map((s) => ({
+        id: id(s?.id, 'day'),
+        date: /^\d{4}-\d{2}-\d{2}$/.test(s?.date) ? s.date : '',
+        text: text(s?.text, 20000),
+      })),
+    ),
+    notes: text(x.notes, 50000),
   };
 }
 
