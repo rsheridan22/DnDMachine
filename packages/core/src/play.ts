@@ -1,0 +1,189 @@
+// Readers for homebrew monsters, encounters and maps. Files come from other people: bad values are dropped or clamped.
+import {
+  ABILITIES,
+  type Ability,
+  type Encounter,
+  type GameMap,
+  type Monster,
+  type MonsterAction,
+} from './types.ts';
+
+type Loose = Record<string, any>;
+const obj = (x: unknown): Loose => (x && typeof x === 'object' && !Array.isArray(x) ? (x as Loose) : {});
+const list = (x: unknown, max: number): any[] => (Array.isArray(x) ? x.slice(0, max) : []);
+const text = (x: unknown, max: number) =>
+  typeof x === 'string' || typeof x === 'number' ? String(x).slice(0, max) : '';
+const num = (x: unknown, lo: number, hi: number, or: number) =>
+  typeof x === 'number' && Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : or;
+const int = (x: unknown, lo: number, hi: number, or: number) => Math.trunc(num(x, lo, hi, or));
+const id = (x: unknown, prefix: string) =>
+  typeof x === 'string' && /^[a-z0-9-]{3,80}$/.test(x) && !x.startsWith('srd-') ? x : newId(prefix);
+export const newId = (prefix: string) =>
+  `${prefix}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+
+const DICE = /^\d{1,3}(d\d{1,3}([+-]\d{1,3})?)?$/;
+function readAction(x: unknown): MonsterAction {
+  const a = obj(x);
+  const attack = obj(a.attack);
+  const save = obj(a.save);
+  const multi = list(a.multi, 10)
+    .map((m) => ({ actions: list(m?.actions, 10).map((n) => text(n, 80)), count: int(m?.count, 1, 20, 1) }))
+    .filter((m) => m.actions.length);
+  return {
+    name: text(a.name, 120) || 'Action',
+    text: text(a.text, 5000),
+    damage: list(a.damage, 10)
+      .filter((d) => DICE.test(d?.dice))
+      .map((d) => ({ dice: d.dice, type: text(d.type, 40), ...(d.when ? { when: text(d.when, 200) } : {}) })),
+    ...(['melee', 'ranged', 'either'].includes(attack.kind)
+      ? {
+          attack: {
+            kind: attack.kind,
+            bonus: int(attack.bonus, -20, 40, 0),
+            ...(attack.reach ? { reach: int(attack.reach, 0, 1000, 5) } : {}),
+            ...(attack.range ? { range: int(attack.range, 0, 5000, 30) } : {}),
+          },
+        }
+      : {}),
+    ...(ABILITIES.includes(save.ability)
+      ? { save: { ability: save.ability as Ability, dc: int(save.dc, 1, 40, 10), half: !!save.half } }
+      : {}),
+    ...(multi.length ? { multi } : {}),
+    ...(a.recharge ? { recharge: int(a.recharge, 2, 6, 6) } : {}),
+    ...(a.perDay ? { perDay: int(a.perDay, 1, 20, 1) } : {}),
+  };
+}
+
+export function readMonster(input: unknown): Monster {
+  const x = obj(input);
+  const six = (o: unknown, lo: number, hi: number, or: (a: Ability) => number) =>
+    Object.fromEntries(ABILITIES.map((a) => [a, int(obj(o)[a], lo, hi, or(a))])) as Record<Ability, number>;
+  const scores = six(x.scores, 1, 30, () => 10);
+  const words = (v: unknown) =>
+    list(v, 30)
+      .map((s) => text(s, 80))
+      .filter(Boolean);
+  const actions = (v: unknown) => list(v, 40).map(readAction);
+  const cr = num(x.cr, 0, 30, 0);
+  return {
+    id: id(x.id, 'mon'),
+    v: 1,
+    source: 'homebrew',
+    name: text(x.name, 120).trim() || 'Unnamed monster',
+    size: text(x.size, 40) || 'Medium',
+    type: text(x.type, 80),
+    alignment: text(x.alignment, 80),
+    ac: int(x.ac, 1, 40, 10),
+    hp: int(x.hp, 1, 5000, 1),
+    hitDice: DICE.test(x.hitDice) ? x.hitDice : '',
+    speed: Object.fromEntries(
+      ['walk', 'fly', 'swim', 'climb', 'burrow'].flatMap((k) =>
+        obj(x.speed)[k] ? [[k, int(x.speed[k], 0, 1000, 0)]] : [],
+      ),
+    ),
+    ...(x.hover ? { hover: true } : {}),
+    scores,
+    saves: six(x.saves, -10, 40, (a) => Math.floor((scores[a] - 10) / 2)),
+    skills: Object.fromEntries(
+      Object.entries(obj(x.skills))
+        .filter(([, n]) => Number.isFinite(n))
+        .slice(0, 20)
+        .map(([k, n]) => [text(k, 40), int(n, -10, 40, 0)]),
+    ),
+    initiative: int(x.initiative, -10, 40, Math.floor((scores.dex - 10) / 2)),
+    resist: words(x.resist),
+    immune: words(x.immune),
+    vulnerable: words(x.vulnerable),
+    conditionImmune: words(x.conditionImmune),
+    senses: text(x.senses, 300),
+    passivePerception: int(x.passivePerception, 0, 60, 10),
+    languages: text(x.languages, 300),
+    cr,
+    xp: int(x.xp, 0, 1_000_000, 0),
+    pb: int(x.pb, 2, 9, Math.max(2, Math.ceil(cr / 4) + 1)),
+    gear: text(x.gear, 500),
+    traits: actions(x.traits),
+    actions: actions(x.actions),
+    bonusActions: actions(x.bonusActions),
+    reactions: actions(x.reactions),
+    legendary: actions(x.legendary),
+  };
+}
+
+export function readEncounter(input: unknown): Encounter {
+  const x = obj(input);
+  return {
+    id: id(x.id, 'enc'),
+    v: 1,
+    source: 'homebrew',
+    name: text(x.name, 120).trim() || 'Unnamed encounter',
+    party: list(x.party, 20)
+      .map((p) => text(p, 80))
+      .filter(Boolean),
+    monsters: list(x.monsters, 60).flatMap((m) => {
+      const monster = m?.monster ? readMonster(m.monster) : undefined;
+      const ref = monster?.id ?? text(m?.id, 100);
+      if (!ref) return [];
+      const c = obj(m.changes);
+      const changes = {
+        ...(text(c.name, 120) ? { name: text(c.name, 120) } : {}),
+        ...(Number.isFinite(c.hp) ? { hp: int(c.hp, 1, 5000, 1) } : {}),
+        ...(Number.isFinite(c.ac) ? { ac: int(c.ac, 1, 40, 10) } : {}),
+      };
+      return [
+        {
+          id: ref,
+          count: int(m.count, 1, 100, 1),
+          ...(m.round > 1 ? { round: int(m.round, 1, 50, 1) } : {}),
+          ...(Object.keys(changes).length ? { changes } : {}),
+          ...(monster ? { monster } : {}),
+        },
+      ];
+    }),
+    ...(typeof x.mapId === 'string' && x.mapId ? { mapId: text(x.mapId, 80) } : {}),
+    notes: text(x.notes, 20000),
+  };
+}
+
+export const MAP_MAX = 200;
+export function readMap(input: unknown): GameMap {
+  const x = obj(input);
+  const width = int(x.width, 1, MAP_MAX, 30);
+  const height = int(x.height, 1, MAP_MAX, 20);
+  const terrain = list(x.terrain, width * height).map((t) => text(t, 30));
+  while (terrain.length < width * height) terrain.push('');
+  const doors = ['open', 'closed', 'locked', 'secret'];
+  return {
+    id: id(x.id, 'map'),
+    v: 1,
+    source: 'homebrew',
+    name: text(x.name, 120).trim() || 'Unnamed map',
+    width,
+    height,
+    feetPerSquare: num(x.feetPerSquare, 1, 1000, 5),
+    terrain,
+    walls: list(x.walls, 20000).map((w) => ({
+      x1: num(w?.x1, 0, width, 0),
+      y1: num(w?.y1, 0, height, 0),
+      x2: num(w?.x2, 0, width, 0),
+      y2: num(w?.y2, 0, height, 0),
+      ...(doors.includes(w?.door) ? { door: w.door } : {}),
+    })),
+    labels: list(x.labels, 1000).map((l) => ({
+      x: num(l?.x, 0, width, 0),
+      y: num(l?.y, 0, height, 0),
+      text: text(l?.text, 300),
+      ...(l?.secret ? { secret: true } : {}),
+    })),
+    tokens: list(x.tokens, 500).map((t) => ({
+      id: text(t?.id, 80) || newId('tok'),
+      x: num(t?.x, 0, width, 0),
+      y: num(t?.y, 0, height, 0),
+      size: num(t?.size, 0.5, 10, 1),
+      label: text(t?.label, 80),
+      ...(['character', 'monster'].includes(t?.ref?.type) && t.ref.id
+        ? { ref: { type: t.ref.type, id: text(t.ref.id, 100) } }
+        : {}),
+    })),
+  };
+}

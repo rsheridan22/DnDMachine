@@ -56,7 +56,7 @@ test('charges are spent and come back by the item’s own rule', async ({ page }
   await expect(pips('Scarab')).toContainText('11 of 12'); // never come back
 });
 
-test('the backup restores everything in another browser', async ({ page, browser }) => {
+test('the backup restores everything in another browser', async ({ page, browser, baseURL }) => {
   await page.goto('/');
   await page.setInputFiles('#load', fixture('four-characters'));
   await expect(page.locator('#msg')).toHaveText('3 added.');
@@ -64,7 +64,7 @@ test('the backup restores everything in another browser', async ({ page, browser
   await page.click('#save');
   const file = await (await download).path();
   const other = await (await browser.newContext()).newPage();
-  await other.goto('http://localhost:4173/');
+  await other.goto(baseURL!);
   await other.setInputFiles('#load', file);
   await expect(other.locator('#msg')).toHaveText('3 added.');
   await other.setInputFiles('#load', {

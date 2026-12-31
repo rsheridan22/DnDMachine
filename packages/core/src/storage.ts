@@ -1,6 +1,7 @@
 // The one place that saves things. Tools use Library and never touch browser storage themselves.
 import { readCharacter, isCharacter } from './character.ts';
 import { readItem } from './item.ts';
+import { readEncounter, readMap } from './play.ts';
 import type { Character, Encounter, GameMap, Item } from './types.ts';
 
 export interface Kinds {
@@ -63,9 +64,8 @@ export function browserBackend(name = 'dndmachine'): Backend {
 const readers: { [K in Kind]: (x: unknown) => Kinds[K] | null } = {
   characters: (x) => (isCharacter(x) ? readCharacter(x) : null),
   items: (x) => (x && typeof x === 'object' && 'name' in x ? readItem(x) : null),
-  // Phase 2 replaces these two with full readers when the tools that make such records exist.
-  encounters: () => null,
-  maps: () => null,
+  encounters: (x) => (x && typeof x === 'object' ? readEncounter(x) : null),
+  maps: (x) => (x && typeof x === 'object' ? readMap(x) : null),
 };
 
 export interface LibraryFile {

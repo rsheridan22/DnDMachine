@@ -110,6 +110,8 @@ for x in A:
             o[{'ACTION': 'actions', 'BONUS_ACTION': 'bonusActions', 'REACTION': 'reactions', 'LEGENDARY_ACTION': 'legendary'}[y['action_type']]].append(action(y, n))
             report.append(f'{n}: {y["name"]} ({y["action_type"].lower()}) added from the other copy')
     out.append(o)
+# As many bites as heads, and it has five.
+next(a for o in out if o['name'] == 'Hydra' for a in o['actions'] if a['name'] == 'Multiattack')['multi'] = [{'actions': ['Bite'], 'count': 5}]
 out.sort(key=lambda o: o['name'])
 import os
 open(os.path.dirname(os.path.abspath(__file__)) + '/../src/data/monsters.json', 'w').write('[\n' + ',\n'.join(json.dumps(o, ensure_ascii=False) for o in out) + '\n]\n')

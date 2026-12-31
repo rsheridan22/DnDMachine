@@ -195,6 +195,8 @@ export interface Encounter extends Entity {
   monsters: {
     id: string;
     count: number;
+    /** The round they arrive in; from the start when left out. */
+    round?: number;
     changes?: Partial<Pick<Monster, 'name' | 'hp' | 'ac'>>;
     monster?: Monster;
   }[];

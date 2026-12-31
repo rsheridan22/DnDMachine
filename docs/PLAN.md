@@ -1,6 +1,6 @@
 # Plan: shared foundation first, then one agent per tool
 
-Status: phase 1 is built. Phase 2 has not started.
+Status: phase 1 is built. Phase 2 is in progress.
 
 ## Goal
 One toolset where everything connects: a magic item you design changes a character's numbers, that character joins an encounter, the encounter is balanced by simulation and played out on a map.
@@ -35,7 +35,6 @@ Done when: every current builder feature works in the new app, and a +1 sword an
 - Class or species requirements for attunement ("by a Wizard") are not checked.
 - Effects that depend on the moment are shown as text, not calculated.
 - `packages/core/src/engine` and `apps/web/src/characters/builder.js` are carried over without types.
-- Readers for saved encounters and maps are still to be written, with those tools.
 - Three monster saves and one initiative differ between the two data sources or look unusual: Young White Dragon (Int), Mastiff (Wis), Swarm of Rats (Dex), Archmage (initiative). Check them against the SRD.
 
 ## Phase 2: tools in parallel (one agent each, on its own branch and folder)
