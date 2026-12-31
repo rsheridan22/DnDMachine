@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Party screen · DnDMachine</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700;800&family=Grenze+Gotisch:wght@500;700&display=swap"
+    />
+    <link rel="stylesheet" href="../src/characters/builder.css" />
+    <link rel="stylesheet" href="../src/table/table.css" />
+  </head>
+  <body>
+    <main id="wait">
+      <h1>Waiting for the DM</h1>
+      <p>This screen shows the party what the DM sends, and nothing else. Put it on the projector or TV.</p>
+      <p>
+        The DM opens a map on their own device, chooses <b>Party screen</b> and then <b>Show this map</b>.
+      </p>
+    </main>
+    <section id="shown" hidden>
+      <header id="turns" hidden></header>
+      <div id="board"><canvas id="map" role="img" aria-label="The map"></canvas></div>
+      <div id="curtain" hidden><p></p></div>
+    </section>
+    <p id="lost" role="status" hidden>
+      The link to the DM’s device was lost. Trying again. What you see may be out of date.
+    </p>
+    <button type="button" id="full" hidden>Full screen</button>
+    <script type="module" src="../src/table/main.ts"></script>
+  </body>
+</html>

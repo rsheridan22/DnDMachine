@@ -16,13 +16,15 @@ export interface Kinds {
 }
 export type Kind = keyof Kinds;
 export const KINDS: Kind[] = ['characters', 'items', 'homebrew', 'encounters', 'maps', 'fights', 'campaigns'];
+/** What the party screen shows now. It is no part of a backup. */
+export type Store = Kind | 'screen';
 type Row = { id: string } & Record<string, unknown>;
 
 /** Where records live. The browser uses IndexedDB; tests use memory. A server could be added here later. */
 export interface Backend {
-  all(kind: Kind): Promise<Row[]>;
-  put(kind: Kind, row: Row): Promise<void>;
-  remove(kind: Kind, id: string): Promise<void>;
+  all(kind: Store): Promise<Row[]>;
+  put(kind: Store, row: Row): Promise<void>;
+  remove(kind: Store, id: string): Promise<void>;
 }
 
 export function memoryBackend(): Backend {
@@ -39,9 +41,9 @@ export function browserBackend(name = 'dndmachine'): Backend {
   let opening: Promise<IDBDatabase> | undefined;
   const open = () =>
     (opening ??= new Promise((resolve, reject) => {
-      const q = indexedDB.open(name, 4);
+      const q = indexedDB.open(name, 5);
       q.onupgradeneeded = () => {
-        for (const k of KINDS)
+        for (const k of [...KINDS, 'screen'])
           if (!q.result.objectStoreNames.contains(k)) q.result.createObjectStore(k, { keyPath: 'id' });
       };
       q.onsuccess = () => {
@@ -57,7 +59,7 @@ export function browserBackend(name = 'dndmachine'): Backend {
         reject(q.error);
       };
     }));
-  const run = async <T>(kind: Kind, mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest<T>) => {
+  const run = async <T>(kind: Store, mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest<T>) => {
     const db = await open();
     return new Promise<T>((resolve, reject) => {
       const tx = db.transaction(kind, mode);

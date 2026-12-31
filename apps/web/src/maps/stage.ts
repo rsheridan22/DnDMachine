@@ -27,6 +27,9 @@ export class Stage {
   /** Once the view was moved by hand, a new window size no longer fits the whole map. */
   private moved = false;
 
+  /** Show this part of the map and nothing around it. */
+  only: { x: number; y: number; w: number; h: number } | null = null;
+
   constructor(
     readonly canvas: HTMLCanvasElement,
     private hands: Hands,
@@ -54,12 +57,14 @@ export class Stage {
   get size(): { w: number; h: number } {
     return { w: this.canvas.clientWidth || 1, h: this.canvas.clientHeight || 1 };
   }
-  /** Show the whole map. */
+  /** Show the whole map, or the part that may be shown. */
   fit(): void {
     if (!this.map) return;
     const { w, h } = this.size;
-    const scale = Math.max(2, Math.min((w - 24) / this.map.width, (h - 24) / this.map.height, 96));
-    this.view = { scale, x: (this.map.width - w / scale) / 2, y: (this.map.height - h / scale) / 2 };
+    const a = this.only ?? { x: 0, y: 0, w: this.map.width, h: this.map.height };
+    const [edge, most] = this.only ? [0, 200] : [24, 96];
+    const scale = Math.max(2, Math.min((w - edge) / a.w, (h - edge) / a.h, most));
+    this.view = { scale, x: a.x + (a.w - w / scale) / 2, y: a.y + (a.h - h / scale) / 2 };
     this.moved = false;
     this.redraw();
   }
@@ -86,6 +91,15 @@ export class Stage {
     if (x === this.view.x && y === this.view.y) return;
     Object.assign(this.view, { x, y });
     this.hold();
+  }
+  /** The part of the map that can be seen now. */
+  inView(): { x: number; y: number; w: number; h: number } | null {
+    if (!this.map) return null;
+    const { x, y, scale } = this.view;
+    const [x0, y0] = [Math.max(0, x), Math.max(0, y)];
+    const w = Math.min(this.map.width, x + this.size.w / scale) - x0;
+    const h = Math.min(this.map.height, y + this.size.h / scale) - y0;
+    return w > 0.5 && h > 0.5 ? { x: x0, y: y0, w, h } : null;
   }
   /** Zoom in until this part of the map fills the view. It never zooms out further than the whole map. */
   frame(x: number, y: number, w: number, h: number): void {
@@ -134,6 +148,16 @@ export class Stage {
     const more = this.tiles.paint(ctx, view, w, h, ratio);
     ctx.setTransform(ratio, 0, 0, ratio, -view.x * view.scale * ratio, -view.y * view.scale * ratio);
     this.paintOver(ctx, view);
+    if (this.only) {
+      const { x, y, w: aw, h: ah } = this.only;
+      const [x0, y0] = [(x - view.x) * view.scale, (y - view.y) * view.scale];
+      const [x1, y1] = [x0 + aw * view.scale, y0 + ah * view.scale];
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      ctx.clearRect(0, 0, w, y0);
+      ctx.clearRect(0, y1, w, h - y1);
+      ctx.clearRect(0, 0, x0, h);
+      ctx.clearRect(x1, 0, w - x1, h);
+    }
     // Tests wait for this before they look at the picture.
     canvas.dataset.ready = String(!more);
     if (more) this.redraw();

@@ -15,8 +15,10 @@ import { atPoint, characterAbilities, monsterAbilities, type Ability } from './a
 import { aim, byHand, caught, covered, shapeName, type Kind, type Placed } from './areas.ts';
 import { characterSize, fromCharacter, fromMonster, type Creature } from './creature.ts';
 import { drawLabel, drawToken, drawTop, labelBox } from './draw.ts';
+import { marksOf } from './fight-panel.ts';
 import { isWaiting, plainName, speedsNow } from './fight.ts';
 import { History } from './history.ts';
+import { drawMarks } from './marks.ts';
 import { feetTo, squaresBetween, squaresFrom, within, type Point } from './measure.ts';
 import * as M from './model.ts';
 import { characterToken, fitTokens } from './place.ts';
@@ -165,16 +167,25 @@ export class Studio {
   /** What the screen shows: the players' view, or all of it. */
   get shown(): GameMap {
     const map = this.draft ?? this.map;
-    return this.memo('shown', [map, this.players, this.showMonsters, this.characters, this.fight], () => {
-      const seen = this.named(this.players ? this.forPlayers(map) : this.arrived(map));
-      // A token whose character was deleted is drawn as a plain marker.
-      const gone = (t: MapToken) => t.ref?.type === 'character' && !this.person(t.ref.id);
-      if (!seen.tokens.some(gone)) return seen;
-      return {
-        ...seen,
-        tokens: seen.tokens.map((t) => (gone(t) ? { ...t, ref: undefined } : t)) as MapToken[],
-      };
-    });
+    return this.memo('shown', [map, this.players, this.showMonsters, this.characters, this.fight], () =>
+      this.known(this.players ? this.forPlayers(map) : this.arrived(map)),
+    );
+  }
+  /** What the party screen shows. */
+  get forParty(): GameMap {
+    return this.memo('party', [this.map, this.showMonsters, this.characters, this.fight], () =>
+      this.known(this.forPlayers(this.map)),
+    );
+  }
+  /** With current names. A token whose character was deleted is drawn as a plain marker. */
+  private known(map: GameMap): GameMap {
+    const seen = this.named(map);
+    const gone = (t: MapToken) => t.ref?.type === 'character' && !this.person(t.ref.id);
+    if (!seen.tokens.some(gone)) return seen;
+    return {
+      ...seen,
+      tokens: seen.tokens.map((t) => (gone(t) ? { ...t, ref: undefined } : t)) as MapToken[],
+    };
   }
   /** Reinforcements lose the "(round 3)" in their name once they are here. */
   private arrived(map: GameMap): GameMap {
@@ -965,7 +976,7 @@ export class Studio {
       token: picked?.kind === 'token' ? picked.id : undefined,
       label: picked?.kind === 'label' ? picked.at : undefined,
     });
-    this.drawFight(ctx, map, px);
+    drawMarks(ctx, map.tokens, px, marksOf(this, this.players), this.fight?.turn);
     if (area) for (const t of area.hit) this.ring(ctx, t, px, area.far ? '#ddd' : '#ff5a36');
     if (picked?.kind === 'door') this.mark(ctx, picked.line, px);
     if (picked?.kind === 'object') {
@@ -987,64 +998,6 @@ export class Studio {
           ctx.rect((x - 0.5) * px, (y - 0.5) * px, px, px);
         else ctx.arc(x * px, y * px, Math.max(7, px * 0.22), 0, 7);
         ctx.stroke();
-      }
-      ctx.restore();
-    }
-  }
-  /** Whose turn it is, hit points, and who is defeated or still to come. */
-  private drawFight(ctx: CanvasRenderingContext2D, map: GameMap, px: number): void {
-    const { fight } = this;
-    if (!fight) return;
-    for (const t of map.tokens) {
-      const x = fight.fighters.find((o) => o.id === t.id);
-      if (!x) continue;
-      const r = (t.size * px) / 2;
-      const [cx, cy] = [t.x * px + r, t.y * px + r];
-      ctx.save();
-      if (isWaiting(fight, x) || x.dead) {
-        ctx.beginPath();
-        ctx.arc(cx, cy, r * 0.94, 0, 7);
-        ctx.fillStyle = 'rgba(29,23,32,.68)';
-        ctx.fill();
-        ctx.strokeStyle = '#fff';
-        ctx.fillStyle = '#fff';
-        if (x.dead) {
-          ctx.lineWidth = Math.max(2.5, px * 0.08);
-          ctx.lineCap = 'round';
-          ctx.beginPath();
-          for (const s of [-1, 1]) {
-            ctx.moveTo(cx - r * 0.42, cy - r * 0.42 * s);
-            ctx.lineTo(cx + r * 0.42, cy + r * 0.42 * s);
-          }
-          ctx.stroke();
-        } else {
-          ctx.font = `800 ${Math.max(10, r * 0.7)}px 'Alegreya Sans', Candara, sans-serif`;
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(`R${x.round}`, cx, cy + 1);
-        }
-      } else if (x.max && (!this.players || x.side === 'party')) {
-        // A bar across the top of the token. Players don't see it for monsters.
-        const h = Math.max(4, px * 0.1);
-        const w = r * 1.6;
-        const [bx, by] = [cx - w / 2, cy - r + h * 0.5];
-        ctx.fillStyle = '#1d1720';
-        ctx.fillRect(bx - 1.5, by - 1.5, w + 3, h + 3);
-        const part = x.hp / x.max;
-        ctx.fillStyle = part > 0.5 ? '#4fc06a' : part > 0 ? '#f0a02c' : '#d8412f';
-        ctx.fillRect(bx, by, w * part, h);
-      }
-      if (fight.turn === t.id) {
-        for (const [c, w] of [
-          ['#1d1720', 7],
-          ['#fff', 3],
-        ] as const) {
-          ctx.beginPath();
-          ctx.arc(cx, cy, r + 3, 0, 7);
-          ctx.lineWidth = w;
-          ctx.strokeStyle = c;
-          ctx.stroke();
-        }
       }
       ctx.restore();
     }

@@ -10,6 +10,7 @@ const NAMES: Record<string, string> = {
   encounters: 'Encounters',
   items: 'Magic items',
   homebrew: 'Homebrew',
+  table: 'Party screen',
 };
 // Each tool is its own page: any folder here with an index.html is one.
 const tools = readdirSync(here)

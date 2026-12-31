@@ -1,0 +1,172 @@
+/* The party screen. Large type, because it is read from across a table. Base styles come from ../characters/builder.css. */
+:root {
+  --big: clamp(17px, 1.5vw, 34px);
+}
+[hidden] {
+  display: none !important;
+}
+body {
+  background: #0b090d;
+  color: #f3edf4;
+  min-height: 100dvh;
+}
+body.on {
+  overflow: hidden;
+}
+/* While a map is shown, the menu lies over it, and only when someone touches the screen. */
+.on #main-menu {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 5;
+}
+.on:not(.awake) #main-menu:not(:focus-within),
+.on:not(.awake) #full:not(:focus-visible) {
+  opacity: 0;
+  pointer-events: none;
+}
+.on:not(.awake) {
+  cursor: none;
+}
+#wait {
+  max-width: 34em;
+  margin: 18vh auto 0;
+  padding: 0 24px;
+  font-size: var(--big);
+}
+#wait h1 {
+  color: inherit;
+  margin-bottom: 0.4em;
+}
+#wait p {
+  margin-bottom: 0.8em;
+}
+#shown {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+#board {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+#map {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+#turns {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.8em;
+  padding: 0.35em 0.8em;
+  font-size: var(--big);
+  background: #1d1720;
+}
+#turns .round,
+#turns .secret {
+  flex: none;
+  font-size: 1.25em;
+}
+#turns .secret {
+  background: var(--gold);
+  color: #1d1720;
+  border-radius: 6px;
+  padding: 0.1em 0.5em;
+}
+#turns ol {
+  display: flex;
+  gap: 0.4em;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow: hidden;
+}
+#turns li {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  padding: 0.25em 0.7em;
+  min-height: 3em;
+  border-radius: 6px;
+  border-left: 0.35em solid #b0566a;
+  background: #322a39;
+  line-height: 1.15;
+}
+#turns li.party {
+  border-left-color: #5b9be6;
+}
+#turns li[aria-current] {
+  background: var(--gold);
+  color: #1d1720;
+}
+#turns li.dead {
+  opacity: 0.6;
+}
+#turns i {
+  font-style: normal;
+  font-weight: 800;
+}
+#turns li b,
+#turns li small {
+  display: block;
+  max-width: 11em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#turns li small {
+  font-size: 0.72em;
+}
+#curtain {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  padding: 6vw;
+  background: #0b090d;
+}
+#curtain p {
+  max-width: 20em;
+  margin: 0;
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  font:
+    700 clamp(34px, 6vw, 130px) / 1.1 'Grenze Gotisch',
+    Georgia,
+    serif;
+}
+#full {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 5;
+  background: #1d1720;
+  color: #fff;
+}
+#lost {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 4;
+  margin: 0;
+  max-width: none;
+  padding: 10px 16px;
+  background: var(--gold);
+  color: #1d1720;
+  text-align: center;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .on #main-menu,
+  .on #full {
+    transition: opacity 0.25s;
+  }
+}

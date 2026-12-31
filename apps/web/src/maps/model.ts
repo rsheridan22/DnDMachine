@@ -363,6 +363,6 @@ export function playerMap(all: GameMap, showMonsters: boolean): GameMap {
       }),
     ),
     labels: map.labels.filter((l) => !l.secret),
-    tokens: showMonsters ? map.tokens : map.tokens.filter((t) => t.ref?.type === 'character'),
+    tokens: map.tokens.filter((t) => !t.hidden && (showMonsters || t.ref?.type === 'character')),
   };
 }

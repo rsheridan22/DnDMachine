@@ -1,6 +1,7 @@
 // The fight, as HTML: the turn order above the map, a creature's hit points and conditions, and the Fight tab. Every
 // action is a data-a attribute that main.ts carries out.
 import type { Fight, Fighter } from '@dnd/core';
+import type { Mark, SentNow } from '../shared/screen.ts';
 import { esc } from '../shared/html.ts';
 import { signed } from './creature.ts';
 import { CONDITIONS, DAMAGE, isStable, isWaiting, order, reward } from './fight.ts';
@@ -31,6 +32,54 @@ const state = (x: Fighter): string =>
         : '';
 const points = (x: Fighter) => (x.max ? `${x.hp}/${x.max}${x.temp ? ` +${x.temp}` : ''}` : '');
 
+/** What the party knows of a creature. */
+const lines = (x: Fighter): string[] =>
+  [x.side === 'party' ? points(x) : state(x), x.conditions.map((c) => c.name).join(', ')].filter(Boolean);
+/** The turn order for the party. Defeated monsters leave it. */
+const publicOrder = (s: Studio): Fighter[] => {
+  const on = new Set(s.forParty.tokens.map((t) => t.id));
+  return order(s.fight!).filter((x) => on.has(x.id) && !(x.dead && x.side === 'foes'));
+};
+/** The signs on the tokens. Players get no hit points of monsters, and nothing about what they can't see. */
+export function marksOf(s: Studio, players: boolean): Record<string, Mark> {
+  const marks: Record<string, Mark> = {};
+  const f = s.fight;
+  for (const t of (players ? s.forParty : s.map).tokens) {
+    const x = f?.fighters.find((o) => o.id === t.id);
+    const mark: Mark = {};
+    if (f && x) {
+      if (x.dead) mark.dead = true;
+      else if (isWaiting(f, x)) mark.soon = x.round;
+      else if (x.max && (!players || x.side === 'party')) mark.part = x.hp / x.max;
+    }
+    if (t.hidden && !players) mark.hidden = true;
+    if (Object.keys(mark).length) marks[t.id] = mark;
+  }
+  return marks;
+}
+/** The fight as the party screen gets it. */
+export function publicFight(s: Studio): Pick<SentNow, 'fight' | 'marks'> {
+  const marks = marksOf(s, true);
+  const f = s.fight;
+  if (!f?.round) return { marks, fight: null };
+  const list = publicOrder(s);
+  return {
+    marks,
+    fight: {
+      round: f.round,
+      turn: list.some((x) => x.id === f.turn) ? f.turn : null,
+      order: list.map((x) => ({
+        id: x.id,
+        name: s.nameOf(x),
+        side: x.side,
+        initiative: x.initiative ?? null,
+        lines: lines(x),
+        dead: !!x.dead,
+      })),
+    },
+  };
+}
+
 /** The strip above the map: the round, whose turn it is and who comes after. */
 export function turnBar(s: Studio, canUndo: boolean): string {
   const f = s.fight;
@@ -41,11 +90,7 @@ export function turnBar(s: Studio, canUndo: boolean): string {
     : `<button type="button" id="fight-undo" data-a="fight-undo" ${canUndo ? '' : 'disabled'} title="Take back the last change in the fight">Undo</button>`;
   if (!f.round)
     return `<div class="now"><b>Roll initiative</b><button type="button" id="next-turn" data-a="next-turn" class="pri">Begin round 1</button>${undo}</div>`;
-  const list = order(f).filter(
-    (x) =>
-      on.has(x.id) &&
-      (!s.players || ((s.showMonsters || x.side === 'party') && !(x.dead && x.side === 'foes'))),
-  );
+  const list = s.players ? publicOrder(s) : order(f).filter((x) => on.has(x.id));
   const hidden = s.players && !list.some((x) => x.id === f.turn);
   return `<div class="now"><b>Round ${f.round}</b><button type="button" id="next-turn" data-a="next-turn" class="pri" title="Next turn (N)">Next turn</button>${undo}${hidden ? '<span>A monster’s turn</span>' : ''}</div><ol id="order" aria-label="Turn order">${list
     .map((x) => {

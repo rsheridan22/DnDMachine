@@ -264,6 +264,8 @@ export interface MapToken {
   size: number;
   label: string;
   ref?: { type: 'character' | 'monster'; id: string };
+  /** Players don't see it. */
+  hidden?: boolean;
 }
 
 /** A square-grid map. Terrain is stored row by row, one entry for each square. */
