@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { srdItems } from '@dnd/content';
 import { findItem, readCharacter, readItem, sheetOf, type Item } from '@dnd/core';
 import { describe, expect, it } from 'vitest';
-import { ARMOUR, basesInWords, fitBases, QUICK_ARMOUR, QUICK_WEAPONS, safeItem, WEAPONS } from './bases.ts';
+import { ARMOUR, basesInWords, fitBases, QUICK_ARMOUR, QUICK_WEAPONS, WEAPONS } from './bases.ts';
 import { carry, newerOf, updateCarried } from './carry.ts';
 import { CHOICES, newRow, problem, readBack, setField, toEffects, toRows, writeBack } from './effect-rows.ts';
 import { itemsInFile } from './file.ts';
@@ -86,12 +86,6 @@ describe('ordinary items', () => {
     expect(fitBases('Shield', [])).toEqual(['Shield']);
     expect(fitBases('Ring', ['Longsword'])).toEqual([]);
     expect(fitBases('Armor', ['Longsword', 'Plate Armor'])).toEqual(['Plate Armor']);
-  });
-  it('unknown ones are left out, because the engine stops on them', () => {
-    const c = hero();
-    c.carried = [{ id: 'hb-x', worn: true, attuned: false, item: make({ bases: ['Laser Rifle'] }) }];
-    c.carried[0]!.item = safeItem(c.carried[0]!.item!);
-    expect(() => sheetOf(c)).not.toThrow();
   });
 });
 

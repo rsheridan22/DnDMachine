@@ -819,3 +819,21 @@ footer a {
 .pre {
   white-space: pre-line;
 }
+.next {
+  margin-top: 28px;
+}
+.tool {
+  display: block;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 10px 14px;
+  color: inherit;
+  text-decoration: none;
+}
+.tool:hover b {
+  text-decoration: underline;
+}
+.tool small {
+  display: block;
+  opacity: 0.75;
+}

@@ -2,7 +2,6 @@
 import { ABILITIES, sheetOf, type Attack, type Character, type Item, type Sheet } from '@dnd/core';
 import { ABN, SK } from '@dnd/core/engine';
 import { attackNotes } from '../characters/items-panel.ts';
-import { safeCharacter } from './bases.ts';
 import { carry } from './carry.ts';
 
 export interface Change {
@@ -29,7 +28,7 @@ const damage = (a: Attack) =>
 const attack = (a: Attack) => `${a.hit === null ? a.dc : `${signed(a.hit)} to hit`}, ${damage(a)}`;
 
 export function preview(character: Character, item: Item, base?: string): Preview {
-  const start = safeCharacter(structuredClone(character));
+  const start = structuredClone(character);
   const carried = start.carried.filter((x) => x.id === item.id).length;
   start.carried = start.carried.filter((x) => x.id !== item.id);
   const with_ = structuredClone(start);

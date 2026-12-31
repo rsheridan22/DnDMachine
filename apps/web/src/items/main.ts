@@ -13,7 +13,7 @@ import {
 import { CL } from '@dnd/core/engine';
 import { download } from '../shared/download.ts';
 import { esc, rulesHtml } from '../shared/html.ts';
-import { basesFor, basesInWords, fitBases, QUICK_WEAPONS, safeCharacter, safeItem } from './bases.ts';
+import { basesFor, basesInWords, fitBases, QUICK_WEAPONS } from './bases.ts';
 import { carry, newerOf, sameItem, updateCarried } from './carry.ts';
 import { effectRow, picker, says, suggestions } from './effect-form.ts';
 import { CHOICES, isWeapon, newRow, problem, setField, toEffects, toRows, type Row } from './effect-rows.ts';
@@ -72,7 +72,7 @@ const isOpen = (id: string) => !!open[id];
 
 const draftItem = (d: Draft, rows = d.rows): Item => {
   const { rows: _, ...rest } = d;
-  const item = safeItem(readItem({ ...rest, id: d.id || 'hb-new-item', effects: toEffects(rows) }));
+  const item = readItem({ ...rest, id: d.id || 'hb-new-item', effects: toEffects(rows) });
   return item;
 };
 /** The item as it stands, leaving out effects that aren't finished. */
@@ -99,8 +99,8 @@ function toast(html: string): void {
 
 async function load(): Promise<void> {
   try {
-    own = (await library.list('items')).map(safeItem).sort((a, b) => a.name.localeCompare(b.name));
-    party = (await library.list('characters')).map(safeCharacter).sort((a, b) => b.t - a.t);
+    own = (await library.list('items')).sort((a, b) => a.name.localeCompare(b.name));
+    party = (await library.list('characters')).sort((a, b) => b.t - a.t);
   } catch {
     toast(BLOCKED);
   }
@@ -472,7 +472,7 @@ async function withCharacter(change: (c: Character) => string): Promise<void> {
     shown.page === 'edit' && (dirty() || !shown.draft.id || !complete()) ? await save() : current();
   if (!item) return;
   try {
-    const c = (await library.list('characters')).map(safeCharacter).find((x) => x.id === who);
+    const c = (await library.list('characters')).find((x) => x.id === who);
     if (!c) return toast('That character is no longer saved.');
     const done = change(c);
     c.t = Date.now();
@@ -495,8 +495,7 @@ async function fromFile(file: File): Promise<void> {
     const wanted = itemsInFile(await file.text());
     const have = wanted.filter((x) => own.some((i) => sameItem(i, x)));
     const fresh = wanted.filter((x) => !have.includes(x));
-    if (fresh.length)
-      await library.importFile(JSON.stringify({ format: 'dndmachine', v: 1, items: fresh.map(safeItem) }));
+    if (fresh.length) await library.importFile(JSON.stringify({ format: 'dndmachine', v: 1, items: fresh }));
     await load();
     draw();
     toast(

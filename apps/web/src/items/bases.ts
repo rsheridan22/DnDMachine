@@ -1,6 +1,6 @@
 // Which ordinary weapons and armour a magic item can be, and quick ways to choose many at once.
 import { GEAR } from '@dnd/core/engine';
-import type { Character, Item } from '@dnd/core';
+import type { Item } from '@dnd/core';
 
 interface Gear {
   n: string;
@@ -17,7 +17,6 @@ const names = (test: (g: Gear) => boolean) => gear.filter(test).map((g) => g.n);
 
 export const WEAPONS = names((g) => g.c === 'Weapon');
 export const ARMOUR = names((g) => g.c === 'Armor' && g.a !== 'shield');
-const FORGED = new Set(names((g) => g.c === 'Weapon' || g.c === 'Armor'));
 
 export interface Quick {
   label: string;
@@ -57,16 +56,6 @@ export function fitBases(type: Item['type'], bases: string[]): string[] {
   if (type === 'Shield') return ['Shield'];
   const { all } = basesFor(type);
   return all.filter((b) => bases.includes(b));
-}
-
-/**
- * Leave out ordinary items the rules don't know. Core keeps them, and working out a sheet with one stops with an error,
- * so a file from someone else could otherwise break the page.
- */
-export const safeItem = (item: Item): Item => ({ ...item, bases: item.bases.filter((b) => FORGED.has(b)) });
-export function safeCharacter(c: Character): Character {
-  for (const x of c.carried) if (x.item) x.item = safeItem(x.item);
-  return c;
 }
 
 /** "Any melee weapon" instead of thirty names. */

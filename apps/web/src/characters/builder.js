@@ -51,7 +51,6 @@ import {
   newest,
   setOwn,
 } from './items-panel.ts';
-import { safeCharacter, safeItem } from '../items/bases.ts';
 import { updateCarried } from '../items/carry.ts';
 const $ = (i) => document.getElementById(i),
   E = (s) => String(s ?? '').replace(/[&<>"']/g, (x) => '&#' + x.charCodeAt() + ';');
@@ -78,7 +77,7 @@ const library = new Library(browserBackend());
 let all = {},
   mine = [],
   tm = {};
-const norm = (x) => safeCharacter(readCharacter(x));
+const norm = readCharacter;
 const note = (t) => ($('saved').textContent = t);
 async function store(id) {
   delete tm[id];
@@ -102,7 +101,7 @@ addEventListener('pagehide', flush);
 document.addEventListener('visibilitychange', async () => {
   if (document.visibilityState != 'visible') return flush();
   try {
-    const items = (await library.list('items')).map(safeItem),
+    const items = await library.list('items'),
       l = await library.list('characters');
     let redraw = JSON.stringify(items) != JSON.stringify(mine) && step == 'gear';
     setOwn((mine = items));
@@ -1484,7 +1483,7 @@ function sample() {
 async function start() {
   try {
     for (const x of await library.list('characters')) all[x.id] = x;
-    setOwn((mine = (await library.list('items')).map(safeItem)));
+    setOwn((mine = await library.list('items')));
   } catch {
     note('This browser is blocking storage, so nothing can be saved.');
   }
