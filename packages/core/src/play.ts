@@ -191,6 +191,7 @@ export function readMap(input: unknown): GameMap {
       ...(['character', 'monster'].includes(t?.ref?.type) && t.ref.id
         ? { ref: { type: t.ref.type, id: text(t.ref.id, 100) } }
         : {}),
+      ...(t?.hidden ? { hidden: true } : {}),
     })),
   };
 }

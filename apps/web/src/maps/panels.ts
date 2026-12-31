@@ -54,8 +54,10 @@ export function toolbar(s: Studio): string {
       `<button type="button" id="tool-${t.id}" data-a="tool" data-v="${t.id}" aria-pressed="${s.tool === t.id}" aria-keyshortcuts="${t.key}" ${s.players && !t.safe ? 'disabled' : ''}>${icon(t.icon)}<span>${t.name}</span><kbd>${t.key}</kbd></button>`,
   ).join('')}`;
 }
-export const views = (s: Studio): string =>
-  button('view', 'dm', 'DM view', !s.players) + button('view', 'players', 'Players’ view', s.players);
+export const views = (s: Studio, open: boolean, live: boolean): string =>
+  button('view', 'dm', 'DM view', !s.players) +
+  button('view', 'players', 'Players’ view', s.players) +
+  `<button type="button" id="party-open" data-a="party-box" aria-expanded="${open}" class="${live ? 'live' : ''}">${live ? 'On screen' : 'Party screen'}</button>`;
 export const zoomBar = (): string =>
   button('zoom', 'out', '−', null, 'aria-label="Zoom out" title="Zoom out (−)"') +
   button('zoom', 'in', '+', null, 'aria-label="Zoom in" title="Zoom in (+)"') +
@@ -158,6 +160,7 @@ function tokenCard(s: Studio, p: Panel): string {
   const edit = saved
     ? ''
     : `<div class="row"><label>Name<input id="token-label" data-i="token-label" maxlength="80" value="${esc(t.label)}"></label></div>`;
+  const hide = check('token-hidden', 'Hidden from the party', !!t.hidden, 'data-i="token-hidden"');
   const size = `<label class="narrow">Squares wide<input id="token-size" data-i="token-size" type="number" min="0.5" max="10" step="0.5" value="${t.size}"></label>`;
   let play = '';
   if (c) {
@@ -176,7 +179,7 @@ function tokenCard(s: Studio, p: Panel): string {
       ? `<div class="caught" id="in-sight"><p><b>Seen:</b> ${names(look.yes)}</p><p><b>Not seen:</b> ${names(look.no)}</p></div><p class="dim small">Shaded squares can’t be seen. A square is seen when a line from the middle of the token’s square to its middle is free. Walls, shut doors and solid rock block it.</p>`
       : ''
   }`;
-  return `${head}${missing}${f ? fightCard(s, f, p.hit) : ''}${c ? numbers(c) : ''}${links}${edit}${play}${abilityList(s, p, s.abilities(t.ref))}${
+  return `${head}${missing}${f ? fightCard(s, f, p.hit) : ''}${c ? numbers(c) : ''}${links}${edit}${hide}${play}${abilityList(s, p, s.abilities(t.ref))}${
     c?.attacks.length
       ? `<details data-d="attacks"><summary>${c.type === 'character' ? 'Attacks' : 'Actions'}</summary><ul class="plain" id="attacks">${c.attacks.map((a) => `<li><b>${esc(a.name)}</b> ${esc(a.text)}</li>`).join('')}</ul></details>`
       : ''

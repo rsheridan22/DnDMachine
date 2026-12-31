@@ -74,6 +74,14 @@ Done: homebrew subclasses, feats and spells (`apps/web/homebrew`). They use the 
 - Extra attacks and new choices to pick from ("choose one of three") are words only.
 - The fight simulation counts what is in the sheet's numbers. Other homebrew features are on its "left out" list.
 
+Done: the party screen (`apps/web/table`). The map page sends it only what players may see (`src/maps/party.ts`, `src/shared/screen.ts`). In the artifact it follows through the account's database, so it works on another device. In a browser on its own it works between windows of that browser.
+
+### Known limits of the party screen
+
+- There is no fog of war. Players see the whole map except secret parts, or the part the DM chooses.
+- Areas and measurements that the DM draws are not shown.
+- Another device needs the artifact and the same account. The version that runs from this repository has no server.
+
 ### Known limits of a fight
 
 - Attacks, saves and damage are rolled at the table. The app keeps the numbers.

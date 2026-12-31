@@ -6,7 +6,7 @@
     <title>DnDMachine</title>
     <meta
       name="claude:search"
-      content="A Dungeons and Dragons toolkit for a dungeon master and their group. Build character sheets step by step, draw battle maps with movement, line of sight and spell areas, pick monsters for a balanced encounter and simulate the fight, design magic items, and keep a campaign together with its party, scenes and session notes. Everything is saved to the viewer's own account."
+      content="A Dungeons and Dragons toolkit for a dungeon master and their group. Build character sheets step by step, draw battle maps with movement, line of sight and spell areas, pick monsters for a balanced encounter and simulate the fight, design magic items, show the party's view on a second screen, and keep a campaign together with its party, scenes and session notes. Everything is saved to the viewer's own account."
     />
     <style>
       :root {
@@ -52,14 +52,23 @@
   </head>
   <body>
     <p id="note" role="status"></p>
-    <iframe id="page" title="DnDMachine"></iframe>
+    <iframe id="page" title="DnDMachine" allow="fullscreen; screen-wake-lock"></iframe>
     <script type="module">
       // The outer page of the artifact. The tools run in the frame. They ask this page to save to the viewer's own account
       // and to offer downloads, because only the outer page can. The other half is src/shared/host.ts.
       const frame = document.getElementById('page');
       const say = (t) => (document.getElementById('note').textContent = t);
-      const PAGES = ['campaigns', 'characters', 'maps', 'encounters', 'items', 'homebrew'];
-      const KINDS = ['characters', 'items', 'homebrew', 'encounters', 'maps', 'fights', 'campaigns'];
+      const PAGES = ['campaigns', 'characters', 'maps', 'encounters', 'items', 'homebrew', 'table'];
+      const KINDS = [
+        'characters',
+        'items',
+        'homebrew',
+        'encounters',
+        'maps',
+        'fights',
+        'campaigns',
+        'screen',
+      ];
       const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
       /** One more try after a passing fault. */
       const twice = (f) =>
@@ -131,6 +140,8 @@
         });
       const downloads = Promise.resolve(window.claude?.use('downloads')).catch(() => null);
 
+      /** Ends the watch of the page before. */
+      let stop = () => {};
       const ops = {
         async all(kind) {
           const { docs } = await twice(async () => (await ready)(kind).limit(1000).get());
@@ -155,11 +166,36 @@
         const { page } = e.data;
         // Keep the tool in the address, so that a reload or a bookmark comes back to it.
         history.replaceState(null, '', PAGES.includes(page) ? `#${page}` : '#home');
+        stop();
+        const watch = async (kind) => {
+          stop();
+          let newest = 0;
+          const end = (await ready)(kind).onSnapshot(
+            async ({ docs }) => {
+              const mine = ++newest;
+              try {
+                const rows = await Promise.all(docs.map((d) => unpack(d.data())));
+                // Unpacking takes a moment, and a later one may have been quicker.
+                if (mine === newest) port.postMessage({ rows });
+              } catch {
+                port.postMessage({ lost: true });
+              }
+            },
+            () => port.postMessage({ lost: true }),
+          );
+          stop = () => {
+            newest = Infinity;
+            end();
+          };
+        };
         port.onmessage = async ({ data: { n, op, args } }) => {
           try {
-            if (!Object.hasOwn(ops, op) || (op !== 'download' && !KINDS.includes(args[0])))
+            if (
+              (op !== 'watch' && !Object.hasOwn(ops, op)) ||
+              (op !== 'download' && !KINDS.includes(args[0]))
+            )
               throw new Error('Unknown request');
-            port.postMessage({ n, value: await ops[op](...args) });
+            port.postMessage({ n, value: await (op === 'watch' ? watch(...args) : ops[op](...args)) });
           } catch (err) {
             port.postMessage({ n, error: String(err?.message ?? err) });
           }

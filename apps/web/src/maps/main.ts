@@ -12,6 +12,7 @@ import { newMap, resize } from './model.ts';
 import { layout, type Paper, type Turn } from './paging.ts';
 import { shift, side, start, toolbar, views, zoomBar, type Panel, type Tab } from './panels.ts';
 import { placeEncounter } from './place.ts';
+import { partyBox, PartyScreen } from './party.ts';
 import { drawProp } from './props.ts';
 import { fileName, printMap, savePng, SIZES, tooLarge } from './share.ts';
 import { Studio, type Look } from './studio.ts';
@@ -41,6 +42,9 @@ const panel: Panel = {
   loading: true,
   hit: { amount: '', type: '', saved: new Set(), half: true },
 };
+
+/** What the party sees on the projector. */
+const party = new PartyScreen(() => studio && show());
 
 let noteTimer = 0;
 function note(text: string): void {
@@ -90,7 +94,11 @@ document.addEventListener('visibilitychange', () => {
 function show(): void {
   if (!studio) return;
   put($('tools'), toolbar(studio));
-  put($('views'), views(studio));
+  put($('views'), views(studio, party.open, party.shows(studio)));
+  put($('party-box'), partyBox(studio, party));
+  $('party-box').hidden = !party.open;
+  // Not before characters and the fight are here, or they would be missing for a moment.
+  if (!panel.loading) party.send(studio);
   put($('zoom'), zoomBar());
   put($('side'), side(studio, panel));
   put($('turns'), turnBar(studio, pastFights.length > 0));
@@ -252,6 +260,7 @@ async function loadOthers(): Promise<void> {
       pastFights = [];
       if (fight && !before) panel.tab = 'encounter';
     }
+    await party.load(s);
     s.characters = characters.sort((a, b) => b.t - a.t);
     s.encounters = encounters.sort((a, b) => a.name.localeCompare(b.name));
   } catch {
@@ -395,7 +404,7 @@ function nextTurn(s: Studio): void {
   }
   goTo(s, fight.turn);
   const x = s.fighter(fight.turn)!;
-  const hidden = s.players && x.side === 'foes' && !s.showMonsters;
+  const hidden = s.players && !s.forParty.tokens.some((t) => t.id === x.id);
   $('say').textContent =
     `${fight.round !== old ? `Round ${fight.round}. ` : ''}${hidden ? 'A monster' : s.nameOf(x)} has the turn.`;
   document.querySelector('#order [aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
@@ -464,6 +473,23 @@ const actions: Record<string, (v: string, s: Studio) => void> = {
     show();
   },
   view: (v, s) => s.setPlayers(v === 'players'),
+  'party-box': () => {
+    party.open = !party.open;
+    show();
+  },
+  'party-start': (_, s) => {
+    party.start(s);
+    show();
+  },
+  'party-stop': () => void party.stop(),
+  'party-dark': (_, s) => {
+    party.curtain(s, !party.dark);
+    show();
+  },
+  'party-area': (v, s) => {
+    party.area(s, v ? s.stage.inView() : null);
+    note(v ? 'The party sees only this part of the map.' : 'The party sees the whole map.');
+  },
   zoom: (v, s) => {
     if (v === 'fit') s.stage.fit();
     else if (v === 'full') void fullScreen();
@@ -648,6 +674,7 @@ const actions: Record<string, (v: string, s: Studio) => void> = {
       .then(() => library.remove('maps', id))
       .then(async () => {
         for (const e of s.encounters.filter((x) => x.mapId === id)) await link(e.id, undefined);
+        await party.gone(id);
         for (const f of await library.list('fights'))
           if (f.mapId === id) await library.remove('fights', f.id);
         history.pushState(null, '', location.pathname);
@@ -722,6 +749,10 @@ document.addEventListener('input', (e) => {
       return s.update();
     case 'token-label':
       return s.token ? s.changeToken(s.token.id, { label: el.value }, 'token-label') : undefined;
+    case 'token-hidden':
+      return s.token ? s.changeToken(s.token.id, { hidden: el.checked || undefined }) : undefined;
+    case 'party-words':
+      return party.words(s, el.value);
     case 'token-size': {
       const size = Number(el.value);
       if (s.token && size >= 0.5 && size <= 10) s.changeToken(s.token.id, { size: Math.round(size * 2) / 2 });

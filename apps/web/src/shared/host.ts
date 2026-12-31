@@ -1,6 +1,8 @@
 // Where things are saved, and how files are offered. On its own the app uses this browser. Inside a claude.ai artifact
 // it asks the outer page (artifact/index.html), which can reach the viewer's account.
-import { browserBackend, Library, type Backend, type Kind } from '@dnd/core';
+import { browserBackend, Library, type Backend, type Store } from '@dnd/core';
+
+import type { SentMap, SentNow } from './screen.ts';
 
 /** Filled in by vite.config.ts. */
 declare const MODE: string;
@@ -8,6 +10,8 @@ const hosted = MODE === 'artifact' && window.parent !== window;
 /** True inside the artifact, which allows no printing. */
 export const inArtifact = hosted;
 
+type Rows = { id: string }[];
+let watching: { rows: (rows: Rows) => void; lost: () => void } | null = null;
 const calls = new Map<number, { ok: (v: any) => void; no: (e: Error) => void }>();
 let last = 0;
 let onAccount = false;
@@ -19,6 +23,8 @@ const link = new Promise<MessagePort | null>((resolve) => {
       onAccount = data.account;
       return resolve(port1);
     }
+    if ('rows' in data) return watching?.rows(data.rows);
+    if ('lost' in data) return lost();
     const c = calls.get(data.n);
     calls.delete(data.n);
     if ('error' in data) c?.no(new Error(data.error));
@@ -37,7 +43,7 @@ const ask = async <T>(op: string, ...args: unknown[]): Promise<T> => {
 
 const local = browserBackend();
 const away: Backend = {
-  all: (kind: Kind) => ask('all', kind),
+  all: (kind: Store) => ask('all', kind),
   put: (kind, row) => ask('put', kind, row),
   remove: (kind, id) => ask('remove', kind, id),
 };
@@ -56,6 +62,41 @@ export const library = new Library({
   put: (kind, row) => track(where().then((b) => b.put(kind, row))),
   remove: (kind, id) => track(where().then((b) => b.remove(kind, id))),
 });
+
+// ---- the party screen: one page writes what players see, and another shows it at once
+
+/** Tells other windows of this browser. In an account the database does that. */
+let channel: BroadcastChannel | null = null;
+const others = () => (channel ??= new BroadcastChannel('dndmachine screen'));
+function lost(): void {
+  watching?.lost();
+  setTimeout(() => void follow(), 8000);
+}
+async function follow(): Promise<void> {
+  try {
+    if ((await where()) === away) return await ask('watch', 'screen');
+    const read = async () => watching?.rows(await local.all('screen'));
+    others().onmessage = () => void read().catch(lost);
+    await read();
+  } catch {
+    lost();
+  }
+}
+export const screen = {
+  read: async (): Promise<Rows> => (await where()).all('screen'),
+  put: (row: SentMap | SentNow): Promise<void> =>
+    track(
+      where().then(async (b) => {
+        await b.put('screen', row as unknown as { id: string } & Record<string, unknown>);
+        if (b === local) others().postMessage('changed');
+      }),
+    ),
+  /** Calls back with what is there now, and again after every change. */
+  watch(rows: (rows: Rows) => void, gone: () => void): void {
+    watching = { rows, lost: gone };
+    void follow();
+  },
+};
 
 const flushes: (() => unknown)[] = [];
 /** Something to finish before a link to another page is followed, such as a save that is waiting. */
