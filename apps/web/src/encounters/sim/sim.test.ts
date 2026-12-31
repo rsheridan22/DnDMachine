@@ -8,7 +8,8 @@ import { characterUnit } from './character.ts';
 import { average, parseDice, rng } from './dice.ts';
 import { caught, fight, hitChance, saveChance } from './fight.ts';
 import { monsterUnit } from './monster.ts';
-import { range, run, type Group } from './run.ts';
+import { compare } from './report.ts';
+import { emptyTotals, range, run, type Group } from './run.ts';
 import { castAt, SPELLS } from './spells.ts';
 import { CLASS_IDS, standIn } from './standin.ts';
 import { TACTICS, type Limit, type Pc, type Strike, type Unit } from './types.ts';
@@ -247,6 +248,23 @@ describe('aiming for a chance', () => {
       expect(Math.abs(t.partyWins / 1500 - 0.35)).toBeLessThan(0.1);
     }
   }, 60_000);
+});
+
+describe('the budget beside the simulation', () => {
+  const said = (level: string, wins: number, clean: number) =>
+    compare(
+      level,
+      { ...emptyTotals([], []), runs: 100, partyWins: wins, monsterWins: 100 - wins, clean },
+      4,
+      4,
+    );
+  test('says when they disagree', () => {
+    expect(said('High', 90, 20)).toMatch(/^The two fit together/);
+    expect(said('High', 50, 5)).toMatch(/^The two disagree.*wins only 50%/);
+    expect(said('High', 99, 80)).toMatch(/^The two disagree.*easier/);
+    expect(said('Low', 80, 50)).toMatch(/^The two disagree/);
+    expect(said('Beyond High', 30, 0)).toMatch(/^The two fit/);
+  });
 });
 
 describe('characters', () => {

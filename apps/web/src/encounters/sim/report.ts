@@ -111,41 +111,36 @@ export function drivers(t: Totals, heroes: Unit[], groups: Group[]): string[] {
   return out;
 }
 
-/** What the budget would lead a DM to expect, as a range for the party's chance to win. */
-const EXPECT: Record<string, [number, number]> = {
-  '': [0.97, 1],
-  Low: [0.95, 1],
-  Moderate: [0.85, 1],
-  High: [0.6, 0.98],
-  'Beyond High': [0, 0.75],
+/** What each difficulty promises, in the SRD's sense: even a High fight is one the party should normally win. */
+const MEANS: Record<string, { text: string; atLeast: number }> = {
+  '': { text: 'next to no danger', atLeast: 0.97 },
+  Low: { text: 'a scary moment or two, but a win', atLeast: 0.97 },
+  Moderate: { text: 'a win, with a small chance that somebody dies', atLeast: 0.9 },
+  High: { text: 'a fight that can kill somebody, but one the party should normally win', atLeast: 0.75 },
+  'Beyond High': { text: 'more than the rules plan for', atLeast: 0 },
 };
 /** One paragraph that sets the budget's difficulty beside the simulated chance. */
-export function compare(
-  difficulty: string,
-  chance: number,
-  t: Totals,
-  party: number,
-  monsters: number,
-): string {
-  const [lo, hi] = EXPECT[difficulty] ?? [0, 1];
-  const name = difficulty || 'below Low';
-  if (chance >= lo && chance <= hi)
-    return `The two agree. The XP budget says ${name}, and the party wins about ${pc(chance)} of the simulated fights.`;
-  const why: string[] = [];
-  if (chance < lo) {
-    why.push(
+export function compare(level: string, t: Totals, party: number, monsters: number): string {
+  const { text, atLeast } = MEANS[level]!;
+  const chance = t.partyWins / t.runs;
+  const clean = t.clean / t.runs;
+  const says = `The XP budget says ${level || 'below Low'}: ${text}.`;
+  if (chance < atLeast) {
+    const why =
       monsters > party * 1.5
         ? 'the monsters outnumber the party, so they get many more attacks than their XP suggests'
-        : 'this party’s own numbers (AC, hit points, damage) are weaker than the budget takes for granted, or these monsters hit harder than their XP',
-    );
-    return `The two disagree. The XP budget says ${name}, but the party wins only about ${pc(chance)} of the simulated fights. The budget looks only at level and XP. Likely reason: ${why[0]}. See “What decided it”.`;
+        : 'this party’s own AC, hit points and damage are lower than the budget takes for granted, or these monsters hit harder than their XP suggests';
+    return `The two disagree. ${says} In the simulation the party wins only ${pc(chance)} of the fights. The budget looks only at levels and XP. A likely reason: ${why}.`;
   }
-  why.push(
-    monsters < party / 1.5
-      ? 'the party gets several turns for each turn of the monsters'
-      : 'this party deals damage faster than the budget takes for granted, and it starts with everything unspent',
-  );
-  return `The two disagree. The XP budget says ${name}, but the party wins about ${pc(chance)} of the simulated fights. The budget looks only at level and XP. Likely reason: ${why[0]}. The simulation also leaves out abilities of the monsters (see the list below), which can make the real fight harder.`;
+  const easy = level === 'High' ? 0.6 : level === 'Beyond High' ? 0.35 : level === 'Moderate' ? 0.8 : 2;
+  if ((level === 'Beyond High' && chance > 0.9) || (chance > 0.95 && clean > easy)) {
+    const why =
+      monsters < party / 1.5
+        ? 'the party gets several turns for each turn of the monsters'
+        : 'the party starts with its strongest spells and abilities unspent, and uses them all';
+    return `The two disagree. ${says} In the simulation it is easier: the party nearly always wins, and in ${pc(clean)} of the fights nobody even drops. A likely reason: ${why}. The simulation also leaves out some abilities of the monsters (listed below), which can make the real fight harder.`;
+  }
+  return `The two fit together. ${says} In the simulation somebody drops to 0 HP in ${pc(1 - clean)} of the fights.`;
 }
 
 export interface LeftOut {
