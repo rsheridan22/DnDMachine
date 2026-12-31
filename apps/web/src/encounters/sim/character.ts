@@ -8,7 +8,7 @@ import type { Part, Pc, PcSpell, Rest, Skipped, Strike, Unit, WeaponInfo } from 
 
 // The rules engine is plain JavaScript, so its results are read loosely here and nowhere else.
 type Loose = any;
-const { CL, SPELL, turns } = engine as Loose;
+const { CL, turns } = engine as Loose;
 
 /** Entries of the turn list and features that the fight does use. Everything else goes on the "left out" list. */
 const USED = new Set(
@@ -266,7 +266,7 @@ export function characterUnit(character: Character, opts: { id: string; rest?: R
   const handled = new Set<string>(cantrips.map((s) => s.name));
   const canCast = (name: string): boolean => r.known.has(name) && (slotted || !!free[name]);
   for (const [name, k] of r.known as Map<string, Loose>) {
-    const level: number = SPELL[name]?.[1] ?? 0;
+    const level: number = r.SPELL[name]?.[1] ?? 0;
     const species = k.src === 'Magic Initiate' || (c.lin && k.src === c.lin) || (c.sp && k.src === c.sp);
     if (level && species && !usedUp(name) && rest !== 'half') free[name] = 1;
   }
@@ -467,7 +467,7 @@ export function characterUnit(character: Character, opts: { id: string; rest?: R
   }
   for (const name of (r.known as Map<string, Loose>).keys()) {
     if (handled.has(name)) continue;
-    const row = SPELL[name];
+    const row = r.SPELL[name];
     if (!row) continue;
     skip(
       name,

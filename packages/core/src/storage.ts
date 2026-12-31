@@ -1,19 +1,21 @@
 // The one place that saves things. Tools use Library and never touch browser storage themselves.
 import { readCharacter, isCharacter } from './character.ts';
+import { readHomebrew } from './homebrew.ts';
 import { readItem } from './item.ts';
 import { readCampaign, readEncounter, readFight, readMap } from './play.ts';
-import type { Campaign, Character, Encounter, Fight, GameMap, Item } from './types.ts';
+import type { Campaign, Character, Encounter, Fight, GameMap, Homebrew, Item } from './types.ts';
 
 export interface Kinds {
   characters: Character;
   items: Item;
+  homebrew: Homebrew;
   encounters: Encounter;
   maps: GameMap;
   fights: Fight;
   campaigns: Campaign;
 }
 export type Kind = keyof Kinds;
-export const KINDS: Kind[] = ['characters', 'items', 'encounters', 'maps', 'fights', 'campaigns'];
+export const KINDS: Kind[] = ['characters', 'items', 'homebrew', 'encounters', 'maps', 'fights', 'campaigns'];
 type Row = { id: string } & Record<string, unknown>;
 
 /** Where records live. The browser uses IndexedDB; tests use memory. A server could be added here later. */
@@ -37,7 +39,7 @@ export function browserBackend(name = 'dndmachine'): Backend {
   let opening: Promise<IDBDatabase> | undefined;
   const open = () =>
     (opening ??= new Promise((resolve, reject) => {
-      const q = indexedDB.open(name, 3);
+      const q = indexedDB.open(name, 4);
       q.onupgradeneeded = () => {
         for (const k of KINDS)
           if (!q.result.objectStoreNames.contains(k)) q.result.createObjectStore(k, { keyPath: 'id' });
@@ -76,6 +78,7 @@ export function browserBackend(name = 'dndmachine'): Backend {
 const readers: { [K in Kind]: (x: unknown) => Kinds[K] | null } = {
   characters: (x) => (isCharacter(x) ? readCharacter(x) : null),
   items: (x) => (x && typeof x === 'object' && 'name' in x ? readItem(x) : null),
+  homebrew: (x) => readHomebrew(x),
   encounters: (x) => (x && typeof x === 'object' ? readEncounter(x) : null),
   maps: (x) => (x && typeof x === 'object' ? readMap(x) : null),
   fights: (x) => readFight(x),
@@ -87,6 +90,7 @@ export interface LibraryFile {
   v: 1;
   characters?: unknown[];
   items?: unknown[];
+  homebrew?: unknown[];
   encounters?: unknown[];
   maps?: unknown[];
   fights?: unknown[];
@@ -172,6 +176,7 @@ export class Library {
     const added: { [K in Kind]: Kinds[K][] } = {
       characters: [],
       items: [],
+      homebrew: [],
       encounters: [],
       maps: [],
       fights: [],
@@ -180,7 +185,15 @@ export class Library {
     let skipped = 0;
     /** Records that got a new id. Others point to them, so those come after. */
     const moved = new Map<string, string>();
-    for (const kind of ['characters', 'items', 'maps', 'encounters', 'fights', 'campaigns'] as const) {
+    for (const kind of [
+      'characters',
+      'items',
+      'homebrew',
+      'maps',
+      'encounters',
+      'fights',
+      'campaigns',
+    ] as const) {
       const used = new Set((await this.backend.all(kind)).map((x) => x.id));
       for (const raw of Array.isArray(file[kind]) ? file[kind] : []) {
         const record = readers[kind](raw);
@@ -192,7 +205,9 @@ export class Library {
         relink(kind, record, (k, old) => moved.get(`${k}/${old}`) ?? old);
         while (used.has(record.id))
           record.id =
-            kind === 'items' ? `${record.id}-2` : Math.random().toString(36).slice(2, 12).padEnd(10, '0');
+            kind === 'items' || kind === 'homebrew'
+              ? `${record.id}-2`
+              : Math.random().toString(36).slice(2, 12).padEnd(10, '0');
         if (record.id !== id) moved.set(`${kind}/${id}`, record.id);
         used.add(record.id);
         await this.save(kind, record as never);

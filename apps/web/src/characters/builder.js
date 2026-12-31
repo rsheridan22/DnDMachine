@@ -8,7 +8,6 @@ import {
   ABN,
   SK,
   GEAR,
-  SPELL,
   crT,
   spT,
   sg,
@@ -19,7 +18,6 @@ import {
   T,
   SPE,
   BG,
-  FT,
   ALIGN,
   pkg,
   uid,
@@ -53,6 +51,7 @@ import {
 } from './items-panel.ts';
 import { updateCarried } from '../items/carry.ts';
 import { joinCampaign } from '../shared/campaign.ts';
+import { newerBrew, updateBrew } from '../homebrew/carry.ts';
 import { beforeLeaving, library, savedText } from '../shared/host.ts';
 const $ = (i) => document.getElementById(i),
   E = (s) => String(s ?? '').replace(/[&<>"']/g, (x) => '&#' + x.charCodeAt() + ';');
@@ -77,6 +76,7 @@ let c,
 // ---- saving
 let all = {},
   mine = [],
+  brews = [],
   tm = {};
 // Characters that were saved before. A new one goes into the campaign the page was opened from.
 const known = new Set();
@@ -112,8 +112,11 @@ document.addEventListener('visibilitychange', async () => {
   if (document.visibilityState != 'visible') return flush();
   try {
     const items = await library.list('items'),
+      hb = await library.list('homebrew'),
       l = await library.list('characters');
     let redraw = JSON.stringify(items) != JSON.stringify(mine) && step == 'gear';
+    redraw ||= JSON.stringify(hb) != JSON.stringify(brews);
+    brews = hb;
     setOwn((mine = items));
     for (const x of l)
       if (!tm[x.id] && x.t > (all[x.id]?.t || 0)) {
@@ -177,17 +180,23 @@ const spLine = (s) =>
   ]
     .filter(Boolean)
     .join(' · ');
+// The full rules of a spell from the free rules, or of one of the user's own: [text, higher levels, materials, trigger].
+const rulesOf = (n) => {
+  if (RULES[n]) return RULES[n];
+  const s = [...(c.brew || []), ...brews].find((b) => b.type == 'spell' && b.name == n);
+  return s?.text || s?.higher ? [s.text, s.higher, s.materials, ''] : undefined;
+};
 // Full spell rules (spelltext.js): paragraphs, bold and italic run-ins, bullets and tables.
 const inl = (t) =>
   E(t)
     .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
     .replace(/\*(\S.*?)\*/g, '<i>$1</i>');
 function rul(n) {
-  const x = RULES[n];
+  const x = rulesOf(n);
   if (!x) return '';
   let h = '',
     tb = [];
-  const s = SPELL[n],
+  const s = R.SPELL[n],
     end = () => {
       if (tb.length) {
         const [a, ...b] = tb,
@@ -233,7 +242,7 @@ function chips(g) {
       `<b>${E(o.l || o.v)}</b>${o.no ? `<small>${E(o.no)}</small>` : spell ? `<small>${E(o.note)}</small><small>${E(spLine(o.s))}</small>` : o.note ? `<small>${E(o.note)}</small>` : ''}`,
       o.no || (full && !on) ? 'disabled' : '',
     );
-    return spell && RULES[o.v]
+    return spell && rulesOf(o.v)
       ? `<div>${b}<details data-r="${E(o.v)}"><summary>Full rules<span class="vh"> for ${E(o.v)}</span></summary></details></div>`
       : b;
   };
@@ -293,6 +302,15 @@ const extra = (x, i) =>
     x.k,
     Object.keys(XI).map((k) => [k, k]),
   )}</label><label style="flex:2 1 200px">Name<input id="xn" maxlength="80" value="${E(x.n)}"></label></div><label style="margin-top:10px">What it does<textarea id="xd" maxlength="4000">${E(x.d)}</textarea></label><div class="row" style="margin-top:10px"><label style="flex:3 1 240px"><span id="xil">${(XI[x.k] || XI.Feature)[0]}</span> (optional)<input id="xi" maxlength="160" value="${E(x.i)}" placeholder="${(XI[x.k] || XI.Feature)[1]}"></label>${i == null ? B('xadd', '', null, 'Add') : B('xsave', i, null, 'Save changes', 'class="pri"') + B('xed', '', null, 'Cancel')}</div></div>`;
+// The user's own subclasses for a class, and whether a name is one the builder knows.
+const subs = (z) =>
+    [...(c.brew || []), ...brews].filter(
+      (b, i, a) =>
+        b.type == 'subclass' &&
+        b.cls == z.k &&
+        a.findIndex((x) => x.type == b.type && x.cls == b.cls && x.name == b.name) == i,
+    ),
+  named = (z, v) => (z.C.subs || []).includes(v) || subs(z).some((b) => b.name == v);
 const V = {
   class() {
     const two = R.CS[1],
@@ -320,7 +338,17 @@ const V = {
    const o = z.x ? 'own2' : 'own',
      v = c[o];
    return `<section class="grp"><h3>${z.C.n} at a glance</h3><p>Hit die d${z.C.hd}. ${z.x ? '' : 'Saving throws: ' + z.C.sv.map((a) => ABN[a]).join(' and ') + '. '}${z.C.cast ? 'Casts with ' + ABN[z.C.cast] + '. ' : ''}</p>${z.k == 'artificer14' ? '<p class="dim">From Tasha’s Cauldron of Everything, in short summaries. Please check these in your book, because the printouts cut them off: starting kits, the infusion list, some subclass spells, and how often Arcane Jolt works. Spells marked “see your book” are not in the free rules. This is an older class than the rest of the builder, so ask your DM.</p>' : z.k == 'artificer' ? '<p class="dim">Artificer is not in the free rules, so this has its numbers and feature names only. Read the full rules in your copy of the book, check them against this, and add anything missing under Story.</p>' : ''}
- ${z.L >= 3 ? `<h4>Subclass</h4><div class="chips">${z.C.sub ? B('sub', o + '|', !v, `<b>${E(z.C.sub)}</b><small>${E(z.C.subd)}</small>`) : (z.C.subs || []).map((n) => B('sub', o + '|' + n, v == n, E(n))).join('')}${B('sub', o + '|My subclass', !!v && !(z.C.subs || []).includes(v), '<b>Another from your own books</b><small>Name it here, add features under Story</small>')}</div>${v && !(z.C.subs || []).includes(v) ? `<div class="row" style="max-width:420px;margin-top:10px">${fld(o, 'Subclass name', v)}</div>` : ''}` : `<p class="dim">You choose a subclass at ${z.C.n} level 3.</p>`}</section>`;
+ ${
+   z.L >= 3
+     ? `<h4>Subclass</h4><div class="chips">${z.C.sub ? B('sub', o + '|', !v, `<b>${E(z.C.sub)}</b><small>${E(z.C.subd)}</small>`) : (z.C.subs || []).map((n) => B('sub', o + '|' + n, v == n, E(n))).join('')}${subs(
+         z,
+       )
+         .map((b) => B('sub', o + '|' + b.name, v == b.name, `<b>${E(b.name)}</b><small>Yours</small>`))
+         .join(
+           '',
+         )}${B('sub', o + '|My subclass', !!v && !named(z, v), '<b>Another from your own books</b><small>Name it here, add features under Story</small>')}</div>${v && !named(z, v) ? `<div class="row" style="max-width:420px;margin-top:10px">${fld(o, 'Subclass name', v)}</div>` : ''}<p class="dim" style="margin-top:10px"><a href="../homebrew/index.html">Design your own subclass</a>, and the sheet works out its numbers.</p>`
+     : `<p class="dim">You choose a subclass at ${z.C.n} level 3.</p>`
+ }</section>`;
  }).join('')}
  <section class="grp"><h3>Features so far</h3><p>${E(R.weText)}. Armour: ${[...R.arm].join(', ') || 'none'}.</p>${feats()}</section>`;
   },
@@ -409,17 +437,17 @@ const V = {
  ${R.adv
    .map((l) => {
      const v = c.adv[l],
-       f = FT[v.f],
+       f = R.FT[v.f],
        o = (f && f[2]) || AB,
-       e = Object.keys(FT).filter(
+       e = Object.keys(R.FT).filter(
          (x) =>
-           FT[x][0] == 'g' ||
-           (R.epic(l) && FT[x][0] == 'b') ||
-           ((FT[x][0] == 'o' || (FT[x][0] == 'f' && R.fsOK)) &&
-             (x == v.f || (!/Magic|Skilled/.test(x) && !R.feats.some((g) => g[0] == x)))),
+           R.FT[x][0] == 'g' ||
+           (R.epic(l) && R.FT[x][0] == 'b') ||
+           ((R.FT[x][0] == 'o' || (R.FT[x][0] == 'f' && R.fsOK)) &&
+             (x == v.f || (!/^(Magic Initiate|Skilled)$/.test(x) && !R.feats.some((g) => g[0] == x)))),
        ),
        grp = (a) => [['', 'Choose'], ...a.map((x) => [x, ABN[x]])];
-     return `<section class="grp"><h3>${E(R.advn(l))} improvement</h3><div class="row"><label style="flex:2 1 240px">Feat${sel('af-' + l, v.f, [['', 'Choose'], ...e.map((x) => [x, x])], `data-l="${l}" data-k="f"`)}</label>${v.f == 'Ability Score Improvement' || (f && f[2]) ? `<label>+1 to${sel('aa-' + l, v.a, grp(o), `data-l="${l}" data-k="a"`)}</label>` : ''}${v.f == 'Ability Score Improvement' ? `<label>+1 to${sel('ab-' + l, v.b, grp(AB), `data-l="${l}" data-k="b"`)}</label>` : ''}</div>${f ? `<p class="dim" style="margin-top:8px">${E(f[1])}</p>` : ''}</section>`;
+     return `<section class="grp"><h3>${E(R.advn(l))} improvement</h3><div class="row"><label style="flex:2 1 240px">Feat${sel('af-' + l, v.f, [['', 'Choose'], ...e.map((x) => [x, x])], `data-l="${l}" data-k="f"`)}</label>${v.f == 'Ability Score Improvement' || (f && f[2]) ? `<label>+1 to${sel('aa-' + l, v.a, grp(o), `data-l="${l}" data-k="a"`)}</label>` : ''}${v.f == 'Ability Score Improvement' ? `<label>+1 to${sel('ab-' + l, v.b, grp(AB), `data-l="${l}" data-k="b"`)}</label>` : ''}</div>${f ? `<p class="dim pre" style="margin-top:8px">${E(f[1])}</p>` : ''}</section>`;
    })
    .join('')}`;
   },
@@ -502,7 +530,7 @@ const V = {
  ]
    .map(([k, l]) => `<label>${l}<textarea id="det.${k}" data-f="det.${k}">${E(d[k])}</textarea></label>`)
    .join('')}</div>
- <section class="grp"><h3>Add from your own books</h3><p class="dim">Anything outside the free rules, such as other subclasses, feats, spells or homebrew. It appears on your sheet.</p>${q.xe == null ? extra({ k: q.xk || 'Feature' }) : ''}${c.cx.map((x, i) => (q.xe == i ? extra(x, i) : `<div class="ch"><span class="xt"><b>${E(x.n)}</b> <small class="dim">${E(x.k)}</small>${x.i ? ` <small class="dim">${E(x.i)}</small>` : ''}<br>${E(x.d)}</span>${B('xed', i, null, 'Edit', `id="xe-${i}" aria-label="Edit ${E(x.n)}"`)}${B('xrm', i, null, 'Remove', `aria-label="Remove ${E(x.n)}"`)}</div>`)).join('')}</section>`;
+ <section class="grp"><h3>Add from your own books</h3><p class="dim">Anything outside the free rules, such as other subclasses, feats and spells. It appears on your sheet as words. To have it change the numbers, make it under <a href="../homebrew/index.html">Homebrew</a> instead.</p>${q.xe == null ? extra({ k: q.xk || 'Feature' }) : ''}${c.cx.map((x, i) => (q.xe == i ? extra(x, i) : `<div class="ch"><span class="xt"><b>${E(x.n)}</b> <small class="dim">${E(x.k)}</small>${x.i ? ` <small class="dim">${E(x.i)}</small>` : ''}<br>${E(x.d)}</span>${B('xed', i, null, 'Edit', `id="xe-${i}" aria-label="Edit ${E(x.n)}"`)}${B('xrm', i, null, 'Remove', `aria-label="Remove ${E(x.n)}"`)}</div>`)).join('')}</section>`;
   },
   sheet() {
     const X = R.form || R,
@@ -538,8 +566,8 @@ const V = {
          .map((x) => `<span class="cnt">${x.n} DC ${x.dc}, attack ${sg(x.atk)}</span>`)
          .join(
            ' ',
-         )}</h3>${K.length ? `<p>${B('rules', K.every(([n]) => !RULES[n] || q['d:r:' + n]) ? '' : '1', null, K.every(([n]) => !RULES[n] || q['d:r:' + n]) ? 'Hide all spell rules' : 'Show all spell rules')}</p>` : ''}<dl class="spl">${K.sort(
-         (a, b) => SPELL[a[0]][1] - SPELL[b[0]][1] || a[0].localeCompare(b[0]),
+         )}</h3>${K.length ? `<p>${B('rules', K.every(([n]) => !rulesOf(n) || q['d:r:' + n]) ? '' : '1', null, K.every(([n]) => !rulesOf(n) || q['d:r:' + n]) ? 'Hide all spell rules' : 'Show all spell rules')}</p>` : ''}<dl class="spl">${K.sort(
+         (a, b) => R.SPELL[a[0]][1] - R.SPELL[b[0]][1] || a[0].localeCompare(b[0]),
        )
          .map(([n, x]) => spd(n, x))
          .join('')}${own('Spell')}</dl></section>`
@@ -730,8 +758,8 @@ const castL = () => [...R.casts, ...(R.lc && !R.casts.some((x) => x.a == R.lc.a)
   castOf = (a) => castL().filter((x) => x.a == a);
 const dt = (a) => (a.d ? a.d + (a.b ? sg(a.b) : '') : String(Math.max(0, a.b)));
 const spd = (n, x) => {
-  const s = SPELL[n];
-  return `<div><dt>${E(n)} <small>${E(x.src)}</small></dt><dd>${E(s[13])}<br><small>${E(spLine(s))} · ${s[6]}</small>${RULES[n] ? det('r:' + n, `Full rules<span class="vh"> for ${E(n)}</span>`, rul(n)) : ''}</dd></div>`;
+  const s = R.SPELL[n];
+  return `<div><dt>${E(n)} <small>${E(x.src)}</small></dt><dd>${E(s[13])}<br><small>${E(spLine(s))} · ${s[6]}</small>${rulesOf(n) ? det('r:' + n, `Full rules<span class="vh"> for ${E(n)}</span>`, rul(n)) : ''}</dd></div>`;
 };
 const own = (k) =>
   c.cx
@@ -742,13 +770,13 @@ const own = (k) =>
     )
     .join('');
 const feats = (f) =>
-  `<dl>${R.fe.map((x) => `<div><dt>${E(x[1])} <small>${x[4] ? E(x[4]) + ' ' : ''}level ${x[0]}${x[3] ? ', ' + E(x[3]) : ''}</small></dt><dd>${E(x[2])}</dd></div>`).join('')}${
+  `<dl>${R.fe.map((x) => `<div><dt>${E(x[1])} <small>${x[4] ? E(x[4]) + ' ' : ''}level ${x[0]}${x[3] ? ', ' + E(x[3]) : ''}</small></dt><dd class="pre">${E(x[2])}</dd></div>`).join('')}${
     f
       ? R.opts.map((o) => `<div><dt>${E(o[0])}</dt><dd>${E(o[1])}</dd></div>`).join('') +
         R.feats
           .map(
             (o) =>
-              `<div><dt>${E(o[0])} <small>feat, ${E(o[1].toLowerCase())}</small></dt><dd>${E(FT[o[0]][1])}</dd></div>`,
+              `<div><dt>${E(o[0])} <small>feat, ${E(o[1].toLowerCase())}</small></dt><dd class="pre">${E(R.FT[o[0]][1])}</dd></div>`,
           )
           .join('') +
         (R.S
@@ -776,7 +804,17 @@ function shop() {
 const magicPanel = () => itemsPanel(c, R, q, B),
   mag = () => itemSearch(q, B);
 function head() {
-  R = derive(c);
+  R = derive(c, brews);
+  // What is chosen travels inside the character. What came in a file stays on offer after it is swapped for another.
+  if (R.brewed) {
+    const has = c.brew || [],
+      keep = [
+        ...R.brewed.map((b) => (has.includes(b) ? b : structuredClone(b))),
+        ...has.filter((b) => !R.brewed.includes(b) && !brews.some((o) => o.id == b.id)),
+      ];
+    if (keep.length) c.brew = keep;
+    else delete c.brew;
+  }
   R.turn = turns(R, c);
   const x = R.C;
   document.documentElement.style.setProperty('--k', x.col);
@@ -828,6 +866,13 @@ function draw() {
   head();
   const i = STEPS.findIndex((s) => s[0] == step);
   $('main').innerHTML =
+    (c.brew || [])
+      .filter((b) => newerBrew(b, brews))
+      .map(
+        (b) =>
+          `<p class="newer">You have changed ${E(b.name)} since. ${B('bnew', b.id, null, 'Update to the newest version', `aria-label="Update ${E(b.name)} to the newest version"`)}</p>`,
+      )
+      .join('') +
     V[step]() +
     `<div class="end">${i ? B('go', STEPS[i - 1][0], null, 'Back') : '<span></span>'}${STEPS[i + 1] ? B('go', STEPS[i + 1][0], null, 'Next: ' + STEPS[i + 1][1], 'class="pri"') : ''}</div>`;
   const e =
@@ -919,14 +964,14 @@ function text() {
     l.push(
       '',
       R.dc ? `SPELLS (DC ${R.dc}, attack ${sg(R.atk)})` : 'SPELLS',
-      ...[...R.known.keys()].map((n) => `${n}: ${spLine(SPELL[n])}`),
+      ...[...R.known.keys()].map((n) => `${n}: ${spLine(R.SPELL[n])}`),
     );
   l.push(
     '',
     'FEATURES',
     ...R.fe.map((f) => f[1] + ': ' + f[2]),
     ...R.opts.map((f) => f.join(': ')),
-    ...R.feats.map((f) => f[0] + ': ' + FT[f[0]][1]),
+    ...R.feats.map((f) => f[0] + ': ' + R.FT[f[0]][1]),
     ...c.cx.map((x) => x.n + ' (' + [x.k, x.i].filter(Boolean).join(', ') + '): ' + x.d),
     '',
     'EQUIPMENT',
@@ -955,7 +1000,7 @@ const CHOICE = new Set([
   'Additional Fighting Style',
 ]);
 function page() {
-  const kn = [...R.known.keys()].sort((a, b) => SPELL[a][1] - SPELL[b][1] || a.localeCompare(b)),
+  const kn = [...R.known.keys()].sort((a, b) => R.SPELL[a][1] - R.SPELL[b][1] || a.localeCompare(b)),
     T = (h, r) =>
       r.length
         ? `<h2>${h}</h2><ul>${r.map((x) => `<li><b>${E(x[0])}</b> ${x[2] ? E(x[1]).replace(/\n/g, '<br>') : E(x[1])}</li>`).join('')}</ul>`
@@ -1000,12 +1045,12 @@ function page() {
       ...(R.slots || []).map((n, i) => ['Level ' + (i + 1) + ' slots', n]).filter((x) => x[1]),
       ...(R.pact || []).map((n, i) => ['Pact slots, level ' + (i + 1), n]).filter((x) => x[1]),
     ]) +
-    T('Spells', [...kn.map((n) => [n, spLine(SPELL[n])]), ...cx((x) => x.k == 'Spell')]) +
+    T('Spells', [...kn.map((n) => [n, spLine(R.SPELL[n])]), ...cx((x) => x.k == 'Spell')]) +
     (kn.length ? '<p><small>Full rules for each spell are at the end.</small></p>' : '') +
     T('Features', [
-      ...R.fe.filter((f) => !CHOICE.has(f[1])).map((f) => [f[1], f[2]]),
+      ...R.fe.filter((f) => !CHOICE.has(f[1])).map((f) => [f[1], f[2], 1]),
       ...R.opts,
-      ...R.feats.filter((f) => !CHOICE.has(f[0])).map((f) => [f[0], FT[f[0]][1]]),
+      ...R.feats.filter((f) => !CHOICE.has(f[0])).map((f) => [f[0], R.FT[f[0]][1], 1]),
       ...(R.S ? R.S.tr.filter((t) => t.l <= R.L).map((t) => [t.n, t.d]) : []),
       ...cx((x) => x.k != 'Spell'),
     ]) +
@@ -1032,7 +1077,7 @@ function page() {
           .map((x) => `${E(x.n)}: spell save DC ${x.dc}, spell attack ${sg(x.atk)}`)
           .join(
             '. ',
-          )}</p><div class="cols">${kn.map((n) => `<article><h3>${E(n)}</h3><p><small>${E(spLine(SPELL[n]))} · ${SPELL[n][6]}</small></p>${rul(n) || `<p>${E(SPELL[n][13])}</p>`}</article>`).join('')}</div></section>`
+          )}</p><div class="cols">${kn.map((n) => `<article><h3>${E(n)}</h3><p><small>${E(spLine(R.SPELL[n]))} · ${R.SPELL[n][6]}</small></p>${rul(n) || `<p>${E(R.SPELL[n][13])}</p>`}</article>`).join('')}</div></section>`
       : '') +
     `<p><small>${LIC}</small></p></html>`
   );
@@ -1156,6 +1201,13 @@ const A = {
       const x = newest(c.carried[v]);
       if (x) updateCarried(c, +v, x);
     }),
+  bnew: (v) =>
+    change(() =>
+      updateBrew(
+        c,
+        brews.find((b) => b.id == v),
+      ),
+    ),
   mworn: (v) =>
     change(() => {
       const x = c.carried[v];
@@ -1497,6 +1549,7 @@ async function start() {
       known.add(x.id);
     }
     setOwn((mine = await library.list('items')));
+    brews = await library.list('homebrew');
   } catch {
     note('This browser is blocking storage, so nothing can be saved.');
   }

@@ -1,8 +1,9 @@
 // The typed way into the rules engine, and the reader for saved characters of any age.
 import * as engine from './engine/index.js';
 import { findItem } from './effects.ts';
+import { readHomebrew } from './homebrew.ts';
 import { readItem } from './item.ts';
-import type { CarriedItem, Character, Sheet } from './types.ts';
+import type { CarriedItem, Character, Homebrew, Sheet } from './types.ts';
 
 export const CHARACTER_VERSION = 2;
 
@@ -16,8 +17,12 @@ const { AB, BG, CL, GEAR, SPE } = engine as unknown as {
 
 export const newCharacter = () => ({ ...engine.blank(), v: CHARACTER_VERSION }) as unknown as Character;
 
-/** Work out the sheet. The engine also tidies choices that no longer apply, so `c` can change. */
-export const sheetOf = (c: Character) => engine.derive(c) as unknown as Sheet;
+/**
+ * Work out the sheet. The engine also tidies choices that no longer apply, so `c` can change. `offered` is homebrew the
+ * character could choose, besides what it already has inside.
+ */
+export const sheetOf = (c: Character, offered: Homebrew[] = []) =>
+  engine.derive(c, offered as never) as unknown as Sheet;
 
 export const isCharacter = (x: unknown): boolean =>
   !!x && typeof x === 'object' && Object.hasOwn(CL, String((x as Character).cls));
@@ -62,6 +67,12 @@ export function readCharacter(input: unknown): Character {
     .filter((x) => x !== null);
   for (const name of arr(r.magic)) carried.push(fromName(String(name)));
   r.carried = carried;
+  const brew = arr(r.brew)
+    .slice(0, 200)
+    .map(readHomebrew)
+    .filter((x) => x !== null);
+  if (brew.length) r.brew = brew;
+  else delete r.brew;
   delete r.magic;
   r.v = CHARACTER_VERSION;
   return r as unknown as Character;

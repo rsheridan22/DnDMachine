@@ -1,0 +1,68 @@
+/* Homebrew. The rest comes from builder.css and items.css. */
+.top button {
+  font-size: 18px;
+}
+.feat {
+  border: 1.5px solid var(--ink);
+  border-radius: 10px;
+  padding: 4px 16px 14px;
+  margin-top: 14px;
+}
+.feat:not([open]) {
+  padding-bottom: 4px;
+}
+.feat > summary {
+  font-size: 19px;
+  overflow-wrap: anywhere;
+}
+.feat .row {
+  margin-top: 0;
+  margin-bottom: 12px;
+}
+.feat .add {
+  margin-top: 12px;
+}
+.feat > .acts {
+  margin-top: 14px;
+}
+.ready {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: end;
+  margin-bottom: 10px;
+}
+.ready label:first-child {
+  flex: 0 1 110px;
+}
+.ready label {
+  flex: 1 1 180px;
+}
+.checks {
+  border: 0;
+  padding: 0;
+  margin: 14px 0 0;
+}
+.checks legend {
+  font-weight: 700;
+  padding: 0;
+}
+.checks > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 0 12px;
+}
+.gap {
+  margin-top: 14px;
+}
+.shown {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.top button small {
+  display: block;
+  font-weight: 500;
+}
+.fxh button {
+  white-space: nowrap;
+}

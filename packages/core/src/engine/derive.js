@@ -13,7 +13,7 @@ import {
   T,
   SPE,
   BG,
-  FT,
+  FT as FEATS,
   INV,
   META,
   LAND,
@@ -24,15 +24,67 @@ import {
   opt,
   ABN,
   SKA,
-  SPELL,
+  SPELL as SPELLS,
   BEAST,
   spT,
   sg,
   COST,
 } from './tables.js';
-import { ActiveEffects } from '../effects.ts';
+import { ActiveEffects, describeEffect } from '../effects.ts';
+import { spellLine } from '../homebrew.ts';
 // Work out everything about a character, and tidy picks that no longer apply.
-export function derive(c) {
+// `offered` is homebrew this character could choose. What is chosen should then be kept in c.brew: see r.brewed.
+export function derive(c, offered = []) {
+  const has = c.brew || [],
+    brew = [...has, ...offered.filter((o) => !has.some((h) => h.type == o.type && h.name == o.name))];
+  // Which feats are chosen shows only at the end, but they can change the numbers at the start.
+  const feats = brew.some((b) => b.type == 'feat')
+    ? work(structuredClone(c), brew, []).feats.map((f) => f[0])
+    : [];
+  return work(c, brew, feats);
+}
+const words = (f) => [f.text, f.effects.map(describeEffect).join('. ')].filter(Boolean).join('\n');
+function work(c, brew, chosen) {
+  const pickB = (t, n) => brew.find((b) => b.type == t && b.name == n),
+    ownFeats = brew.filter((b) => b.type == 'feat'),
+    ownSpells = brew.filter((b) => b.type == 'spell');
+  const FT = ownFeats.length
+    ? {
+        ...FEATS,
+        ...Object.fromEntries(
+          ownFeats.map((b) => [
+            b.name,
+            [
+              b.category,
+              [
+                b.text,
+                ...b.features.map((f) => (f.name == b.name ? '' : f.name + '. ') + words(f)).filter(Boolean),
+              ]
+                .filter(Boolean)
+                .join('\n'),
+              ...(b.abilities.length ? [b.abilities] : []),
+            ],
+          ]),
+        ),
+      }
+    : FEATS;
+  const rows = ownSpells.map((s) => [
+      s.name,
+      s.level,
+      s.school,
+      s.classes,
+      s.time,
+      s.range,
+      s.components,
+      s.duration,
+      s.concentration ? 1 : 0,
+      s.ritual ? 1 : 0,
+      s.damage,
+      s.save,
+      s.attack,
+      spellLine(s),
+    ]),
+    SPELL = rows.length ? { ...SPELLS, ...Object.fromEntries(rows.map((s) => [s[0], s])) } : SPELLS;
   if (!CL[c.c2] || c.c2.slice(0, 9) == c.cls.slice(0, 9) || c.lvl > 19) {
     c.c2 = '';
     c.own2 = '';
@@ -41,6 +93,7 @@ export function derive(c) {
     const C = CL[k],
       cs = SRD.cs[k] || {};
     if (L < 3) own = '';
+    const H = brew.find((b) => b.type == 'subclass' && b.cls == k && b.name == own);
     return {
       k,
       L,
@@ -50,7 +103,8 @@ export function derive(c) {
       at: (t, d = 0) => (cs[t] ? cs[t][L - 1] : d),
       sub: L >= 3 && !own && !!C.sub,
       name: L >= 3 ? own || C.sub : '',
-      X: (k == 'artificer14' && SUBX[own]) || null,
+      X: (k == 'artificer14' && !H && SUBX[own]) || null,
+      ...(H ? { H } : {}),
     };
   };
   const CS = [mk(c.cls, c.lvl, c.own, '')];
@@ -66,6 +120,9 @@ export function derive(c) {
   r.sub = CS.map((z) => z.name)
     .filter(Boolean)
     .join(' and ');
+  function C_(z) {
+    return z.C.cast || z.H.cast;
+  }
   const S =
     c.sp == 'Custom'
       ? {
@@ -81,7 +138,20 @@ export function derive(c) {
   if (S && S.l && c.lin && !lin) c.lin = '';
   const tinker = Math.max(lv_('artificer'), lv_('artificer14')),
     mx = new ActiveEffects(c.carried || [], L, tinker >= 18 ? 6 : tinker >= 14 ? 5 : tinker >= 10 ? 4 : 3);
+  for (const z of CS)
+    for (const f of z.H?.features || [])
+      if (f.level <= z.L)
+        mx.features.push({ name: f.name, source: z.own, feature: f, cast: C_(z), lv: f.level, k: z.k });
+  for (const n of new Set(chosen)) {
+    const H = pickB('feat', n);
+    for (const f of H?.features || [])
+      if (f.level <= L) mx.features.push({ name: f.name, source: n, feature: f, cast: H.cast });
+  }
+  if (mx.features.length) r.traits = mx.features;
+  // Not part of the saved or compared results.
+  Object.defineProperties(r, { FT: { value: FT }, SPELL: { value: SPELL } });
   r.pb = 2 + Math.floor((L - 1) / 4) + mx.sum('pb');
+  mx.pb = r.pb;
   r.S = S;
   r.lin = lin;
   const pick = (id, step, label, n, opts, help) => {
@@ -103,6 +173,12 @@ export function derive(c) {
   const add = (x, w) => {
     for (const s of x) if (!skills.has(s)) skills.set(s, w);
   };
+  const trained = (kind) =>
+    [...mx.all()]
+      .filter(({ e }) => e.kind == 'proficiency' && e.in.startsWith(kind + ':'))
+      .map(({ e, from }) => ({ n: e.in.slice(kind.length + 1), x: e.expertise, from: from.name }));
+  for (const t of trained('skill')) if (SK.includes(t.n)) add([t.n], t.from);
+  for (const t of trained('tool')) tools.set(t.n, t.from);
   const skO = (list, why) =>
     list.map((s) => opt(s, ABN[SKA[s]], skills.has(s) ? { no: 'Already proficient' } : {}));
   if (c.bg == 'Custom') {
@@ -148,7 +224,11 @@ export function derive(c) {
         Object.keys(FT)
           .filter((f) => FT[f][0] == 'o')
           .map((f) =>
-            opt(f, FT[f][1], f == bft && !/Magic|Skilled/.test(f) ? { no: 'Already have it' } : {}),
+            opt(
+              f,
+              FT[f][1],
+              f == bft && !/^(Magic Initiate|Skilled)$/.test(f) ? { no: 'Already have it' } : {},
+            ),
           ),
       )[0] || '';
   }
@@ -187,7 +267,7 @@ export function derive(c) {
     if (
       !f ||
       (f[0] == 'f' && !r.fsOK) ||
-      (!/^(Ability|Magic|Skilled)/.test(v.f) && feats.some((g) => g[0] == v.f))
+      (!/^(Ability Score Improvement|Magic Initiate|Skilled)$/.test(v.f) && feats.some((g) => g[0] == v.f))
     ) {
       v.f = '';
       continue;
@@ -217,14 +297,21 @@ export function derive(c) {
   r.ab = ab;
   const m = (r.m = {});
   for (const a of AB) m[a] = c.base[a] ? mod(ab[a]) : 0;
+  mx.mods = m;
   // skills & class choices
-  r.exp = new Set();
+  r.exp = new Set(
+    trained('skill')
+      .filter((t) => t.x && SK.includes(t.n))
+      .map((t) => t.n),
+  );
   r.mas = [];
   r.opts = [];
   const arm = new Set(),
     wes = new Set(),
     orders = [],
     styles = [];
+  for (const t of trained('armor')) arm.add(t.n);
+  for (const t of trained('weapon')) wes.add(t.n);
   for (const z of CS) {
     const { k, L, C, at, sub, x: sx } = z;
     const cl = C.sk[1] == '*' ? SK : C.sk[1].split(',');
@@ -524,12 +611,14 @@ export function derive(c) {
     ...(lv_('druid') ? ['Druidic'] : []),
     ...(lv_('rogue') ? ['Thieves’ Cant'] : []),
   ];
+  for (const t of trained('lang')) if (!r.langs.includes(t.n)) r.langs.push(t.n);
   // spells
   const known = (r.known = new Map()),
     ks = (n, src, x) => {
       if (SPELL[n] && !known.has(n)) known.set(n, { src, ...x });
     };
-  const sO = (f) => SRD.spells.filter(f).map((s) => opt(s[0], s[13], { s }));
+  const sO = (f) =>
+    (rows.length ? [...SRD.spells, ...rows] : SRD.spells).filter(f).map((s) => opt(s[0], s[13], { s }));
   const kind = (z) => (z.C.pact ? 'pact' : z.C.half ? 'half' : 'full'),
     cast = CS.filter((z) => z.C.cast),
     nc = cast.filter((z) => !z.C.pact);
@@ -550,15 +639,31 @@ export function derive(c) {
     dc: 8 + r.pb + m[z.C.cast] + sd,
     atk: r.pb + m[z.C.cast] + sa,
   }));
+  for (const z of CS)
+    if (z.H && !z.C.cast && z.H.cast)
+      r.casts.push({
+        n: z.own,
+        a: z.H.cast,
+        mx: 0,
+        dc: 8 + r.pb + m[z.H.cast] + sd,
+        atk: r.pb + m[z.H.cast] + sa,
+      });
   const tbl = (t, src, L, ca) => {
     for (const l in t || {}) if (L >= l) for (const s of t[l].split(',')) ks(s, src, { al: 1, ca });
   };
   for (const z of CS) {
     tbl(CLASSAP[z.k], z.C.n, z.L, z.C.cast);
     if (z.X) tbl(z.X.sp, z.own, z.L, 'int');
+    for (const s of z.H?.spells || [])
+      if (z.L >= s.level) {
+        if (SPELL[s.spell]) ks(s.spell, z.own, { al: 1, ca: C_(z) });
+        else r.opts.push(['Also prepared: ' + s.spell, 'Not in the free rules; look it up in your book.']);
+      }
     if (z.sub) tbl(ALWAYS[z.k], z.C.sub, z.L, z.C.cast);
     if (z.land) tbl(LAND[z.land], z.land + ' land', z.L, z.C.cast);
   }
+  for (const f of mx.features)
+    for (const e of f.feature.effects) if (e.kind == 'spell') ks(e.spell, f.name, { al: 1, ca: f.cast });
   if (S && S.c0) S.c0.forEach((s) => ks(s, c.sp, { al: 1 }));
   const la =
     lin && lin.s
@@ -737,10 +842,7 @@ export function derive(c) {
   // Magic armour in use goes before ordinary armour, best first.
   const own = (e) =>
       e.live
-        ? e.item.effects.reduce(
-            (a, x) => a + (x.kind == 'bonus' && x.to == 'ac' ? (x.value == 'level' ? L : x.value) : 0),
-            0,
-          )
+        ? e.item.effects.reduce((a, x) => a + (x.kind == 'bonus' && x.to == 'ac' ? mx.worth(x.value) : 0), 0)
         : 0,
     plainAC = (n) => acOf(n) - best(n),
     worn = inv.filter((i) => i.mg?.entry.worn && GEAR[i.n].a).map((i) => i.mg),
@@ -788,7 +890,9 @@ export function derive(c) {
       t(10 + m.dex + m.con, '10 + Dex + Con');
     if (lv_('monk') && !sh && !(c.c2 == 'monk' && k == 'barbarian')) t(10 + m.dex + m.wis, '10 + Dex + Wis');
     if (subOf('sorcerer')) t(10 + m.dex + m.cha, '10 + Dex + Cha');
-    for (const e of mx.of('acBase')) t(e.value + m.dex, e.value + ' + Dex (magic item)');
+    for (const { e, from } of mx.all())
+      if (e.kind == 'acBase')
+        t(e.value + m.dex, e.value + ' + Dex (' + (from.item ? 'magic item' : from.name) + ')');
   }
   if (sh) {
     if (arm.has('shield')) {
@@ -799,7 +903,7 @@ export function derive(c) {
   const mac = mx.sum('ac');
   if (mac) {
     ac += mac;
-    how += ' ' + sg(mac) + ' from magic items';
+    how += ' ' + sg(mac) + ' from ' + mx.source('ac');
   }
   if (+c.acx) {
     ac += +c.acx;
@@ -853,6 +957,7 @@ export function derive(c) {
     ps.add('wis');
     ps.add('cha');
   }
+  for (const t of trained('save')) ps.add(t.n);
   r.ps = ps;
   r.sv = {};
   for (const a of AB) r.sv[a] = m[a] + (ps.has(a) ? r.pb : 0) + aura + mx.sum('saves') + mx.sum('save:' + a);
@@ -861,6 +966,13 @@ export function derive(c) {
   const md = mz ? mz.at('martial_arts_die') : 0,
     ma = md && !A && !sh;
   r.at = [];
+  // Extra damage from a feature goes with every weapon and unarmed strike.
+  const plus = (t) =>
+    mx.features.flatMap((f) =>
+      f.feature.effects
+        .filter((e) => e.kind == 'extraDamage')
+        .map((e) => ({ dice: e.dice, type: e.damage == 'weapon' ? t : e.damage, when: e.when })),
+    );
   const seen = new Set();
   for (const i of inv) {
     const g = GEAR[i.n];
@@ -883,7 +995,8 @@ export function derive(c) {
         dice: e.dice,
         type: e.damage == 'weapon' ? as?.damage || g.t : e.damage,
         when: e.when,
-      }));
+      }))
+      .concat(plus(as?.damage || g.t));
     r.at.push({
       n: i.mg ? i.mg.name : i.n + (b ? ' +' + b : ''),
       hit: a + (prof(g) ? r.pb : 0) + b + (g.r && feats.some((f) => f[0] == 'Archery') ? 2 : 0) + ha,
@@ -909,6 +1022,7 @@ export function derive(c) {
     p: '',
     v: '',
     x: '',
+    ...(plus('').length ? { more: plus('Bludgeoning') } : {}),
   });
   for (const [s, kx] of known) {
     const q = SPELL[s],
@@ -1060,6 +1174,13 @@ export function derive(c) {
       res('Flash of Genius', L >= 7 ? Math.max(1, m.int) : 0);
     }
   }
+  for (const f of mx.features)
+    if (f.feature.uses) {
+      let n = f.name;
+      if (/^[sp]\d$/.test(n) || R.some((x) => x[0] == n)) n += ' (' + f.source + ')';
+      for (let i = 2; R.some((x) => x[0] == n); i++) n = f.name + ' (' + f.source + ' ' + i + ')';
+      R.push([(f.uses = n), Math.max(1, mx.worth(f.feature.uses.n))]);
+    }
   for (const a of mx.items)
     if (a.live)
       for (const e of a.item.effects) {
@@ -1072,13 +1193,14 @@ export function derive(c) {
   r.magic = mx.summary(r.spd);
   r.mx = mx.items;
   // features
-  r.fe = CS.flatMap(({ k, L, C, sub, own, X }) => {
+  r.fe = CS.flatMap(({ k, L, C, sub, own, X, H }) => {
     const cn = CS[1] ? C.n : '',
       f = [
         ...SRD.feat[k].map((f) => [f[0], f[1], f[2], '', cn]),
         ...(sub ? SRD.subfeat[k].map((f) => [...f, C.sub, cn]) : []),
       ].filter((f) => f[0] <= L);
-    if (X) f.push(...X.fe.filter((x) => x[0] <= L).map((x) => [...x, own, cn]));
+    if (H) f.push(...H.features.filter((x) => x.level <= L).map((x) => [x.level, x.name, words(x), own, cn]));
+    else if (X) f.push(...X.fe.filter((x) => x[0] <= L).map((x) => [...x, own, cn]));
     else if (own) f.push([3, own, 'Add this subclass’s features from your book under Story.', own, cn]);
     return f.sort((a, b) => a[0] - b[0]);
   });
@@ -1117,11 +1239,26 @@ export function derive(c) {
     return F;
   });
   // A form is worked out without magic items: whether they still work in it is up to the DM.
-  if (mx.any && r.forms.length) r.forms = derive({ ...structuredClone(c), carried: [] }).forms;
+  if (mx.any && r.forms.length) r.forms = derive({ ...structuredClone(c), carried: [], brew }).forms;
   r.form = r.forms.find((f) => f.n == c.form) || null;
   if (!r.form) c.form = '';
   r.wsTmp = lv_('druid');
   r.wsHrs = Math.floor(lv_('druid') / 2);
+  // The homebrew this character uses, which should travel with it.
+  if (brew.length) {
+    const picked = new Set([...known.keys(), ...Object.values(c.p).flat()]);
+    const mine = brew.filter(
+      (b) =>
+        (b.type == 'subclass' &&
+          ((b.cls == c.cls && b.name == c.own) || (b.cls == c.c2 && b.name == c.own2))) ||
+        (b.type == 'feat' && feats.some((f) => f[0] == b.name)),
+    );
+    for (const b of mine) {
+      for (const s of b.spells || []) picked.add(s.spell);
+      for (const e of b.features.flatMap((f) => f.effects)) if (e.kind == 'spell') picked.add(e.spell);
+    }
+    r.brewed = brew.filter((b) => mine.includes(b) || (b.type == 'spell' && picked.has(b.name)));
+  }
   // multiclass requirements
   if (CS[1] && AB.every((a) => c.base[a]))
     for (const z of CS)
@@ -1315,7 +1452,7 @@ export function fillRest(c) {
     for (const x of r.adv) {
       const v = c.adv[x];
       if (!v.f) v.f = r.epic(x) ? 'Boon of Fate' : 'Ability Score Improvement';
-      const f = FT[v.f],
+      const f = derive(c).FT[v.f],
         s = derive(c).ab,
         cap = r.epic(x) ? 30 : 20,
         o = (f[2] || pri).slice().sort((a, b) => pri.indexOf(a) - pri.indexOf(b)),

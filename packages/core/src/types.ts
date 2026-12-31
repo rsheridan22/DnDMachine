@@ -52,9 +52,12 @@ export type BonusTarget =
 /** Something that must be true for an effect to count. */
 export type When = 'unarmored' | 'no-shield' | 'unarmored-no-shield';
 
+/** How much: a number, 1 for each level, the proficiency bonus, or an ability modifier (at least 1). */
+export type Amount = number | 'level' | 'pb' | Ability;
+
 /** One change a magic item, feat or homebrew feature makes. */
 export type Effect =
-  | { kind: 'bonus'; to: BonusTarget; value: number | 'level'; when?: When; weapons?: string[] }
+  | { kind: 'bonus'; to: BonusTarget; value: Amount; when?: When; weapons?: string[] }
   /** The score becomes this number, unless it is already higher. */
   | { kind: 'scoreAtLeast'; ability: Ability; value: number }
   /** The score goes up, to a maximum. */
@@ -71,6 +74,8 @@ export type Effect =
   | { kind: 'acBase'; value: number }
   /** Changes the weapon itself. */
   | { kind: 'weapon'; damage?: DamageType; finesse?: boolean }
+  /** `in` is such as "skill:Stealth", "save:wis", "armor:medium", "weapon:all", "tool:Thieves' Tools" or "lang:Elvish". */
+  | { kind: 'proficiency'; in: string; expertise?: boolean }
   | { kind: 'charges'; max: number; back: string }
   | { kind: 'spell'; spell: string; cost?: string }
   /** A rule the engine can't work out. It is shown on the sheet as text and marked as not calculated. */
@@ -133,6 +138,52 @@ export interface Spell extends Entity {
   attack: string;
   summary: string;
 }
+
+// ---- homebrew subclasses, feats and spells ------------------------------------------------------------
+
+/** One thing a subclass or feat gives. */
+export interface Feature {
+  name: string;
+  /** From this level: of the class for a subclass, of the character for a feat. */
+  level: number;
+  text: string;
+  /** Where it goes in "Your turn". */
+  slot?: 'act' | 'hit' | 'bonus' | 'free' | 'react';
+  uses?: { n: Amount; back: 'short' | 'long' };
+  /** Spends something the class already has, such as Channel Divinity. */
+  cost?: { of: string; n: number };
+  effects: Effect[];
+}
+export interface HomeSubclass extends Entity {
+  type: 'subclass';
+  /** Class id, such as "wizard". */
+  cls: string;
+  text: string;
+  features: Feature[];
+  /** Always prepared, from this class level. */
+  spells: { level: number; spell: string }[];
+  /** Casting ability, for a class that has none of its own. */
+  cast?: Ability;
+}
+export interface HomeFeat extends Entity {
+  type: 'feat';
+  /** Origin, general, fighting style or epic boon. */
+  category: 'o' | 'g' | 'f' | 'b';
+  text: string;
+  /** One of these goes up by 1, for general feats and boons. */
+  abilities: Ability[];
+  features: Feature[];
+  /** Casting ability for the spells it gives. */
+  cast?: Ability;
+}
+export interface HomeSpell extends Spell {
+  type: 'spell';
+  /** The full rules. */
+  text: string;
+  higher: string;
+  materials: string;
+}
+export type Homebrew = HomeSubclass | HomeFeat | HomeSpell;
 
 // ---- monsters ------------------------------------------------------------------------------------------
 
@@ -316,6 +367,8 @@ export interface Character {
   p: Record<string, string[]>;
   items: { n: string; q: number; b: number; free?: number }[];
   carried: CarriedItem[];
+  /** Homebrew this character uses. It travels inside, so a file is complete. */
+  brew?: Homebrew[];
   hp: number | null;
   tmp: number;
   used: Record<string, number>;
@@ -368,6 +421,8 @@ export interface Sheet {
 export interface MagicSummary {
   /** Items whose effects count now. */
   active: { name: string; effects: string[] }[];
+  /** Homebrew features that count now. */
+  features: { name: string; effects: string[] }[];
   /** Carried items that do nothing at the moment, and why. `at` is the place in `carried`. */
   idle: { name: string; why: string; at: number }[];
   advantage: { on: string; from: string }[];
