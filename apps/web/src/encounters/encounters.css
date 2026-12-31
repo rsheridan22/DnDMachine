@@ -383,8 +383,8 @@ fieldset .row > label {
   .singles li > div:first-child {
     flex-basis: 100%;
   }
+  /* The numbers stay; the bars don't fit. */
   .mark {
-    width: 40px;
-    margin-right: 5px;
+    display: none;
   }
 }

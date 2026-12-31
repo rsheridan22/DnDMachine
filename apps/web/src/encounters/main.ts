@@ -58,7 +58,7 @@ let promptText = '';
 let ask: Omit<Ask, 'levels' | 'have'> & { labels: string[] } = plainAsk();
 /** The monsters were put in by the prompt box, so another try may replace them. */
 let auto = false;
-let search = { q: '', type: '', min: '', max: '', shown: 20 };
+let search = { q: '', type: '', min: '', max: '', shown: 8 };
 let rest: Rest = 'fresh';
 let sim: {
   result: RunResult;
@@ -552,7 +552,7 @@ function start(kind: 'run' | 'aim'): void {
       proposals = null;
     } else proposals = { list: data.proposals, key, target };
     paintSim();
-    if (data.kind === 'run') $('sim-result').focus({ preventScroll: true });
+    if (data.kind === 'run') document.getElementById('sim-result')?.focus({ preventScroll: true });
   };
   worker.postMessage(job);
 }
@@ -770,7 +770,7 @@ function edit(m: Monster, at: number): void {
 }
 async function showList(): Promise<void> {
   await save();
-  const l = (await library.list('encounters')).reverse();
+  const l = (await library.list('encounters').catch(() => [])).reverse();
   dialog(
     `<h2 id="dlg-title">Your encounters</h2>${
       l.length
@@ -1066,7 +1066,7 @@ $('dlg').addEventListener('click', (e) => {
 });
 async function remove(): Promise<void> {
   clearTimeout(timer);
-  await library.remove('encounters', enc.id);
+  await library.remove('encounters', enc.id).catch(() => {});
   $<HTMLDialogElement>('dlg').close();
   startNew();
   say('Deleted.');
