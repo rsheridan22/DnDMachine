@@ -31,6 +31,7 @@ body {
     Candara,
     sans-serif;
   overflow-x: clip;
+  overflow-wrap: break-word;
   font-variant-numeric: lining-nums;
 }
 .wrap {
@@ -801,4 +802,20 @@ footer a {
 .pips button[data-a='chg'] {
   width: auto;
   padding: 6px 14px;
+}
+.newer {
+  background: var(--soft);
+  border-radius: 6px;
+  padding: 8px 12px;
+}
+.xf {
+  margin: 12px 0;
+}
+.xt {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.xt,
+.pre {
+  white-space: pre-line;
 }

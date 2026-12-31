@@ -48,7 +48,11 @@ import {
   itemsPanel,
   magicPage,
   magicSheet,
+  newest,
+  setOwn,
 } from './items-panel.ts';
+import { safeCharacter, safeItem } from '../items/bases.ts';
+import { updateCarried } from '../items/carry.ts';
 const $ = (i) => document.getElementById(i),
   E = (s) => String(s ?? '').replace(/[&<>"']/g, (x) => '&#' + x.charCodeAt() + ';');
 const STEPS = [
@@ -72,8 +76,9 @@ let c,
 // ---- saving
 const library = new Library(browserBackend());
 let all = {},
+  mine = [],
   tm = {};
-const norm = readCharacter;
+const norm = (x) => safeCharacter(readCharacter(x));
 const note = (t) => ($('saved').textContent = t);
 async function store(id) {
   delete tm[id];
@@ -86,10 +91,33 @@ async function store(id) {
   }
 }
 // Write what is still waiting when the page is hidden or closed.
-addEventListener('pagehide', () => {
+const flush = () => {
   for (const id in tm) {
     clearTimeout(tm[id]);
     store(id);
+  }
+};
+addEventListener('pagehide', flush);
+// The item designer may be open in another tab: pick up what it changed, so saving here doesn't undo it.
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState != 'visible') return flush();
+  try {
+    const items = (await library.list('items')).map(safeItem),
+      l = await library.list('characters');
+    let redraw = JSON.stringify(items) != JSON.stringify(mine) && step == 'gear';
+    setOwn((mine = items));
+    for (const x of l)
+      if (!tm[x.id] && x.t > (all[x.id]?.t || 0)) {
+        all[x.id] = x;
+        if (x.id == c.id) {
+          mark();
+          c = norm(x);
+          redraw = true;
+        }
+      }
+    if (redraw) draw();
+  } catch {
+    // Storage is blocked: there is nothing to pick up.
   }
 });
 function save() {
@@ -243,6 +271,19 @@ const gs = (s) =>
     )
     .join('');
 const fld = (id, l, v, x = '') => `<label>${l}<input id="${id}" data-f="${id}" value="${E(v)}" ${x}></label>`;
+// The form for something from another book: a new entry, or one being edited at place `i`.
+const XI = {
+  Feature: ['Where it is from', 'Subclass or species, and level'],
+  Feat: ['Where it is from', 'Level or background'],
+  Spell: ['At a glance', 'Level 2 · action · 60 feet · concentration'],
+  Item: ['Details', 'Amount, weight or cost'],
+};
+const extra = (x, i) =>
+  `<div class="xf"><div class="row"><label>Kind${sel(
+    'xk',
+    x.k,
+    Object.keys(XI).map((k) => [k, k]),
+  )}</label><label style="flex:2 1 200px">Name<input id="xn" maxlength="80" value="${E(x.n)}"></label></div><label style="margin-top:10px">What it does<textarea id="xd" maxlength="4000">${E(x.d)}</textarea></label><div class="row" style="margin-top:10px"><label style="flex:3 1 240px"><span id="xil">${(XI[x.k] || XI.Feature)[0]}</span> (optional)<input id="xi" maxlength="160" value="${E(x.i)}" placeholder="${(XI[x.k] || XI.Feature)[1]}"></label>${i == null ? B('xadd', '', null, 'Add') : B('xsave', i, null, 'Save changes', 'class="pri"') + B('xed', '', null, 'Cancel')}</div></div>`;
 const V = {
   class() {
     const two = R.CS[1],
@@ -424,6 +465,7 @@ const V = {
   },
   story() {
     const d = c.det;
+    if (!c.cx[q.xe]) q.xe = null;
     return `<h2>Story and details</h2><div class="row"><label style="flex:3 1 240px">Name<input id="name-i" data-f="name" value="${E(c.name)}" maxlength="80"></label>${B('rname', '', null, 'Suggest a name')}</div>
  <h4>Alignment</h4><div class="chips">${ALIGN.map((a) => B('al', a, d.al == a, a)).join('')}</div>
  <div class="row" style="margin-top:16px">${[
@@ -451,11 +493,7 @@ const V = {
  ]
    .map(([k, l]) => `<label>${l}<textarea id="det.${k}" data-f="det.${k}">${E(d[k])}</textarea></label>`)
    .join('')}</div>
- <section class="grp"><h3>Add from your own books</h3><p class="dim">Anything outside the free rules, such as other subclasses, feats, spells or homebrew. It appears on your sheet.</p><div class="row"><label>Kind${sel(
-   'xk',
-   q.xk || 'Feature',
-   ['Feature', 'Feat', 'Spell', 'Item'].map((x) => [x, x]),
- )}</label><label>Name<input id="xn" maxlength="80"></label><label style="flex:3 1 260px">What it does<input id="xd" maxlength="1500"></label>${B('xadd', '', null, 'Add')}</div>${c.cx.map((x, i) => `<div class="ch"><span style="flex:1"><b>${E(x.n)}</b> <small class="dim">${E(x.k)}</small><br>${E(x.d)}</span>${B('xrm', i, null, 'Remove', `aria-label="Remove ${E(x.n)}"`)}</div>`).join('')}</section>`;
+ <section class="grp"><h3>Add from your own books</h3><p class="dim">Anything outside the free rules, such as other subclasses, feats, spells or homebrew. It appears on your sheet.</p>${q.xe == null ? extra({ k: q.xk || 'Feature' }) : ''}${c.cx.map((x, i) => (q.xe == i ? extra(x, i) : `<div class="ch"><span class="xt"><b>${E(x.n)}</b> <small class="dim">${E(x.k)}</small>${x.i ? ` <small class="dim">${E(x.i)}</small>` : ''}<br>${E(x.d)}</span>${B('xed', i, null, 'Edit', `id="xe-${i}" aria-label="Edit ${E(x.n)}"`)}${B('xrm', i, null, 'Remove', `aria-label="Remove ${E(x.n)}"`)}</div>`)).join('')}</section>`;
   },
   sheet() {
     const X = R.form || R,
@@ -499,7 +537,7 @@ const V = {
      : ''
  }
  ${magicSheet(R)}<section class="grp"><h3>Features and traits</h3>${feats(1)}</section>
- <div class="two"><section class="grp"><h3>Proficiencies</h3><p><b>Armour</b> ${[...R.arm].join(', ') || 'none'}</p><p><b>Weapons</b> ${E(R.weText)}</p><p><b>Tools</b> ${E([...R.tools.keys()].join(', ') || 'none')}</p><p><b>Languages</b> ${E(R.langs.join(', '))}</p>${R.rs.length ? `<p><b>Resistances</b> ${R.rs.join(', ')}</p>` : ''}${R.dv ? `<p><b>Darkvision</b> ${R.dv} ft.</p>` : ''}</section>
+ <div class="two"><section class="grp"><h3>Proficiencies</h3><p><b>Armour</b> ${[...R.arm].join(', ') || 'none'}</p><p><b>Weapons</b> ${E(R.weText)}</p><p><b>Tools</b> ${E([...R.tools.keys()].join(', ') || 'none')}</p><p><b>Languages</b> ${E(R.langs.join(', '))}</p>${R.rs.length ? `<p><b>Resistances</b> ${E(R.rs.join(', '))}</p>` : ''}${R.dv ? `<p><b>Darkvision</b> ${R.dv} ft.</p>` : ''}</section>
  <section class="grp"><h3>Belongings</h3><p>${E(
    R.inv
      .filter((i) => !i.mg)
@@ -689,7 +727,10 @@ const spd = (n, x) => {
 const own = (k) =>
   c.cx
     .filter((x) => x.k == k)
-    .map((x) => `<div><dt>${E(x.n)}</dt><dd>${E(x.d)}</dd></div>`)
+    .map(
+      (x) =>
+        `<div><dt>${E(x.n)}${x.i ? ` <small>${E(x.i)}</small>` : ''}</dt><dd class="pre">${E(x.d)}</dd></div>`,
+    )
     .join('');
 const feats = (f) =>
   `<dl>${R.fe.map((x) => `<div><dt>${E(x[1])} <small>${x[4] ? E(x[4]) + ' ' : ''}level ${x[0]}${x[3] ? ', ' + E(x[3]) : ''}</small></dt><dd>${E(x[2])}</dd></div>`).join('')}${
@@ -877,7 +918,7 @@ function text() {
     ...R.fe.map((f) => f[1] + ': ' + f[2]),
     ...R.opts.map((f) => f.join(': ')),
     ...R.feats.map((f) => f[0] + ': ' + FT[f[0]][1]),
-    ...c.cx.map((x) => x.n + ' (' + x.k + '): ' + x.d),
+    ...c.cx.map((x) => x.n + ' (' + [x.k, x.i].filter(Boolean).join(', ') + '): ' + x.d),
     '',
     'EQUIPMENT',
     R.inv
@@ -908,8 +949,10 @@ function page() {
   const kn = [...R.known.keys()].sort((a, b) => SPELL[a][1] - SPELL[b][1] || a.localeCompare(b)),
     T = (h, r) =>
       r.length
-        ? `<h2>${h}</h2><ul>${r.map((x) => `<li><b>${E(x[0])}</b> ${E(x[1])}</li>`).join('')}</ul>`
-        : '';
+        ? `<h2>${h}</h2><ul>${r.map((x) => `<li><b>${E(x[0])}</b> ${x[2] ? E(x[1]).replace(/\n/g, '<br>') : E(x[1])}</li>`).join('')}</ul>`
+        : '',
+    // Entries from other books keep their line breaks.
+    cx = (f) => c.cx.filter(f).map((x) => [x.n + (x.i ? ' (' + x.i + ')' : ''), x.d, 1]);
   return (
     `<!DOCTYPE html><html lang="en"><meta charset="utf-8"><title>${E(c.name || 'Character')}</title><style>body{font:11pt/1.35 Georgia,serif;margin:14mm;color:#000}h1{margin:0}h2{font-size:13pt;border-bottom:2px solid;margin:14px 0 6px;break-after:avoid}table{width:100%;border-collapse:collapse}td{border:1px solid;padding:6px;text-align:center}td b{display:block;font-size:17pt}ul{columns:2;list-style:none;padding:0;margin:0}li{break-inside:avoid;margin-bottom:4px}small{font-size:8pt}h3{font-size:11.5pt;margin:10px 0 3px;break-after:avoid}p{white-space:pre-wrap}.rests p{margin:4px 0}.sr{break-before:page}.cols{columns:2;column-gap:8mm;font-size:9.5pt}.cols h3{font-size:11.5pt;margin:10px 0 0;break-after:avoid}.cols p{margin:0 0 4px;white-space:normal}.cols .li{margin-left:10px}.cols td,.cols th{font-size:8.5pt;padding:2px 4px;text-align:left;border:1px solid}.cols td b{display:inline;font-size:inherit}</style><h1>${E(c.name || 'Unnamed')}</h1><div>${E($('line').textContent)}</div><h2>Abilities</h2><table><tr>${AB.map((a) => `<td${castOf(a).length ? ' style="border:3px solid"' : ''}>${ABN[a]}${castOf(a).length ? ' (spellcasting)' : ''}<b>${sg(R.m[a])}</b>${R.ab[a]}, save ${sg(R.sv[a])}</td>`).join('')}</tr></table><table style="margin-top:8px"><tr>${[['Armour class', R.ac], ['Max HP', R.hp], ['Current HP', '&nbsp;'], ['Speed', R.spd], ['Initiative', sg(R.init)], ['Proficiency', sg(R.pb)], ['Passive Perception', R.pp], ...(R.dc ? [['Spell DC', R.dc]] : [])].map(([a, b]) => `<td>${a}<b>${b}</b></td>`).join('')}</tr></table>` +
     T(
@@ -948,17 +991,14 @@ function page() {
       ...(R.slots || []).map((n, i) => ['Level ' + (i + 1) + ' slots', n]).filter((x) => x[1]),
       ...(R.pact || []).map((n, i) => ['Pact slots, level ' + (i + 1), n]).filter((x) => x[1]),
     ]) +
-    T(
-      'Spells',
-      kn.map((n) => [n, spLine(SPELL[n])]),
-    ) +
+    T('Spells', [...kn.map((n) => [n, spLine(SPELL[n])]), ...cx((x) => x.k == 'Spell')]) +
     (kn.length ? '<p><small>Full rules for each spell are at the end.</small></p>' : '') +
     T('Features', [
       ...R.fe.filter((f) => !CHOICE.has(f[1])).map((f) => [f[1], f[2]]),
       ...R.opts,
       ...R.feats.filter((f) => !CHOICE.has(f[0])).map((f) => [f[0], FT[f[0]][1]]),
       ...(R.S ? R.S.tr.filter((t) => t.l <= R.L).map((t) => [t.n, t.d]) : []),
-      ...c.cx.map((x) => [x.n, x.d]),
+      ...cx((x) => x.k != 'Spell'),
     ]) +
     T('Proficiencies', [
       ['Languages', R.langs.join(', ')],
@@ -1021,6 +1061,11 @@ const fresh = () => {
 const set = (p, v) => {
   const [a, b] = p.split('.');
   b ? (c[a][b] = v) : (c[a] = v);
+};
+const typedX = () => {
+  const n = $('xn').value.trim();
+  if (!n) return void $('xn').focus();
+  return { k: $('xk').value, n, d: $('xd').value.trim(), i: $('xi').value.trim() };
 };
 const A = {
   go,
@@ -1097,6 +1142,11 @@ const A = {
   },
   madd: (v) => change(() => addItem(c, R, v)),
   mrm: (v) => change(() => c.carried.splice(+v, 1)),
+  mnew: (v) =>
+    change(() => {
+      const x = newest(c.carried[v]);
+      if (x) updateCarried(c, +v, x);
+    }),
   mworn: (v) =>
     change(() => {
       const x = c.carried[v];
@@ -1118,13 +1168,28 @@ const A = {
   rname: () => change(() => (c.name = randName())),
   al: (v) => change(() => (c.det.al = c.det.al == v ? '' : v)),
   xadd() {
-    const n = $('xn').value.trim();
-    if (!n) return $('xn').focus();
-    const k = $('xk').value,
-      d = $('xd').value.trim();
-    change(() => c.cx.push({ k, n, d }));
+    const x = typedX();
+    if (x) change(() => c.cx.push(x));
   },
-  xrm: (v) => change(() => c.cx.splice(+v, 1)),
+  // Without a place this closes the form.
+  xed(v) {
+    const was = q.xe;
+    q.xe = v === '' ? null : +v;
+    draw();
+    $(v === '' ? 'xe-' + was : 'xn').focus();
+  },
+  xsave(v) {
+    const x = typedX();
+    if (!x) return;
+    q.xe = null;
+    change(() => (c.cx[v] = { ...c.cx[v], ...x }));
+    $('xe-' + v).focus();
+  },
+  xrm: (v) =>
+    change(() => {
+      c.cx.splice(+v, 1);
+      q.xe = null;
+    }),
   adv(v) {
     adv = +v;
     draw();
@@ -1134,7 +1199,7 @@ const A = {
     d20(v.slice(0, i), +v.slice(i + 1));
   },
   dmg(v) {
-    const [n, d, b] = v.split('|');
+    const [, n, d, b] = /^(.*)\|(.*)\|(.*)$/s.exec(v); // a name may have a | of its own
     if (!d) return show(n + ' damage', Math.max(0, +b), '');
     const [x, y] = d.split('d').map(Number),
       r = Array.from({ length: x }, () => die(y));
@@ -1378,8 +1443,11 @@ document.addEventListener('change', (e) => {
     q.gcat = t.value;
     q.all = 0;
     $('g-gear').innerHTML = shop();
-  } else if (t.id == 'xk') q.xk = t.value;
-  else if (d.b) {
+  } else if (t.id == 'xk') {
+    if (q.xe == null) q.xk = t.value;
+    $('xil').textContent = XI[t.value][0];
+    $('xi').placeholder = XI[t.value][1];
+  } else if (d.b) {
     const v = Math.floor(+t.value) || 0;
     change(() => (c.base[d.b] = v ? Math.min(20, Math.max(3, v)) : 0));
   } else if (d.l)
@@ -1416,6 +1484,7 @@ function sample() {
 async function start() {
   try {
     for (const x of await library.list('characters')) all[x.id] = x;
+    setOwn((mine = (await library.list('items')).map(safeItem)));
   } catch {
     note('This browser is blocking storage, so nothing can be saved.');
   }
@@ -1428,7 +1497,7 @@ async function start() {
   }
   const l = all[want] || list()[0];
   if (l) {
-    c = l;
+    c = norm(l);
     if (want) step = 'sheet';
     note('Saved in this browser');
   } else {
