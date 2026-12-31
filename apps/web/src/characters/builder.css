@@ -31,6 +31,7 @@ body {
     Candara,
     sans-serif;
   overflow-x: clip;
+  overflow-wrap: break-word;
   font-variant-numeric: lining-nums;
 }
 .wrap {
@@ -801,4 +802,38 @@ footer a {
 .pips button[data-a='chg'] {
   width: auto;
   padding: 6px 14px;
+}
+.newer {
+  background: var(--soft);
+  border-radius: 6px;
+  padding: 8px 12px;
+}
+.xf {
+  margin: 12px 0;
+}
+.xt {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.xt,
+.pre {
+  white-space: pre-line;
+}
+.next {
+  margin-top: 28px;
+}
+.tool {
+  display: block;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 10px 14px;
+  color: inherit;
+  text-decoration: none;
+}
+.tool:hover b {
+  text-decoration: underline;
+}
+.tool small {
+  display: block;
+  opacity: 0.75;
 }
