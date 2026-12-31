@@ -1,0 +1,36 @@
+Stat blocks from the SRD 5.2.1, laid out by hand.
+# Animate Objects
+**Animated Object.** Huge or smaller Construct, unaligned.
+- **AC** 15. **HP** 10 (Medium or smaller), 20 (Large) or 40 (Huge). **Speed** 30 ft.
+- **Str** 16 (+3), **Dex** 10 (+0), **Con** 10 (+0), **Int** 3 (−4), **Wis** 3 (−4), **Cha** 1 (−5). Saves use the same numbers.
+- **Immunities** Poison, Psychic; Charmed, Exhaustion, Frightened, Paralyzed, Poisoned. **Senses** Blindsight 30 ft., Passive Perception 6. Understands the languages you know.
+- **Slam (action).** Melee attack with your spell attack modifier, reach 5 ft. Hit: Force damage equal to 1d4 + 3 (Medium or smaller), 2d6 + 3 + your spellcasting ability modifier (Large), or 2d12 + 3 + your spellcasting ability modifier (Huge).
+# Find Steed
+**Otherworldly Steed.** Large Celestial, Fey or Fiend (your choice), neutral.
+- **AC** 10 + 1 per spell level. **HP** 5 + 10 per spell level (its number of d10 Hit Dice equals the spell's level). **Speed** 60 ft., Fly 60 ft. (needs a level 4+ slot).
+- **Str** 18 (+4), **Dex** 12 (+1), **Con** 14 (+2), **Int** 6 (−2), **Wis** 12 (+1), **Cha** 8 (−1). Saves use the same numbers.
+- **Senses** Passive Perception 11. **Languages** Telepathy 1 mile (works only with you).
+- **Life Bond.** When you regain Hit Points from a level 1+ spell, the steed regains the same number of Hit Points if you're within 5 feet of it.
+- **Otherworldly Slam (action).** Melee attack with your spell attack modifier, reach 5 ft. Hit: 1d8 plus the spell's level of Radiant (Celestial), Psychic (Fey) or Necrotic (Fiend) damage.
+- **Fell Glare (bonus action, Fiend only; recharges after a Long Rest).** Wisdom save against your spell save DC, one creature within 60 feet the steed can see. Failure: The target has the Frightened condition until the end of your next turn.
+- **Fey Step (bonus action, Fey only; recharges after a Long Rest).** The steed teleports, along with its rider, to an unoccupied space of your choice up to 60 feet away from itself.
+- **Healing Touch (bonus action, Celestial only; recharges after a Long Rest).** One creature within 5 feet of the steed regains a number of Hit Points equal to 2d8 plus the spell's level.
+# Giant Insect
+**Giant Insect.** Large Beast, unaligned.
+- **AC** 11 + the spell's level. **HP** 30 + 10 for each spell level above 4. **Speed** 40 ft., Climb 40 ft., Fly 40 ft. (wasp only).
+- **Str** 17 (+3), **Dex** 13 (+1), **Con** 15 (+2), **Int** 4 (−3), **Wis** 14 (+2), **Cha** 3 (−4). Saves use the same numbers.
+- **Senses** Darkvision 60 ft., Passive Perception 12. Understands the languages you know.
+- **Spider Climb.** The insect can climb difficult surfaces, including along ceilings, without needing to make an ability check.
+- **Multiattack (action).** The insect makes a number of attacks equal to half this spell's level (round down).
+- **Poison Jab.** Melee attack with your spell attack modifier, reach 10 ft. Hit: 1d6 + 3 plus the spell's level Piercing damage plus 1d4 Poison damage.
+- **Web Bolt (spider only).** Ranged attack with your spell attack modifier, range 60 ft. Hit: 1d10 + 3 plus the spell's level Bludgeoning damage, and the target's Speed is reduced to 0 until the start of the insect's next turn.
+- **Venomous Spew (bonus action, centipede only).** Constitution save against your spell save DC, one creature the insect can see within 10 feet. Failure: The target has the Poisoned condition until the start of the insect's next turn.
+# Summon Dragon
+**Draconic Spirit.** Large Dragon, neutral.
+- **AC** 14 + the spell's level. **HP** 50 + 10 for each spell level above 5. **Speed** 30 ft., Fly 60 ft., Swim 30 ft.
+- **Str** 19 (+4), **Dex** 14 (+2), **Con** 17 (+3), **Int** 10 (+0), **Wis** 14 (+2), **Cha** 14 (+2). Saves use the same numbers.
+- **Resistances** Acid, Cold, Fire, Lightning, Poison. **Immunities** Charmed, Frightened, Poisoned. **Senses** Blindsight 30 ft., Darkvision 60 ft., Passive Perception 12. Speaks Draconic and understands the languages you know.
+- **Shared Resistances.** When you summon the spirit, choose one of its Resistances. You have Resistance to the chosen damage type until the spell ends.
+- **Multiattack (action).** The spirit makes a number of Rend attacks equal to half the spell's level (round down), and it uses Breath Weapon.
+- **Rend.** Melee attack with your spell attack modifier, reach 10 ft. Hit: 1d6 + 4 + the spell's level Piercing damage.
+- **Breath Weapon.** Dexterity save against your spell save DC, each creature in a 30-foot Cone. Failure: 2d6 damage of a type this spirit has Resistance to (your choice when you cast the spell). Success: Half damage.

@@ -1,0 +1,231 @@
+{
+ "id": "myad5q992w2zt",
+ "t": 1798648973613,
+ "name": "Norville",
+ "cls": "druid",
+ "lvl": 5,
+ "own": "",
+ "c2": "",
+ "l2": 1,
+ "own2": "",
+ "bg": "Custom",
+ "sp": "Halfling",
+ "lin": "",
+ "size": "Small",
+ "met": "std",
+ "base": {
+  "str": 13,
+  "dex": 15,
+  "con": 12,
+  "int": 8,
+  "wis": 10,
+  "cha": 14
+ },
+ "bm": "21",
+ "b2": "",
+ "b1": "",
+ "adv": {
+  "4": {
+   "f": "",
+   "a": "",
+   "b": ""
+  }
+ },
+ "p": {
+  "cbs": [
+   "Animal Handling",
+   "Sleight of Hand"
+  ],
+  "cbf": [
+   "Alert"
+  ],
+  "sk": [
+   "Nature",
+   "Survival"
+  ],
+  "or": [
+   "Magician"
+  ],
+  "land": [
+   "Tropical"
+  ],
+  "lg": [
+   "Gnomish",
+   "Halfling"
+  ],
+  "ct": [
+   "Magic Stone",
+   "Produce Flame",
+   "Gust",
+   "Guidance"
+  ],
+  "pr": [
+   "Healing Word",
+   "Goodberry",
+   "Absorb Elements",
+   "Pass without Trace",
+   "Spike Growth",
+   "Aid",
+   "Dispel Magic",
+   "Plant Growth",
+   "Call Lightning"
+  ],
+  "cba": []
+ },
+ "pk": 1,
+ "bpk": 1,
+ "items": [
+  {
+   "n": "Shield",
+   "q": 1,
+   "free": 1
+  },
+  {
+   "n": "Leather Armor",
+   "q": 1,
+   "free": 1
+  },
+  {
+   "n": "Sickle",
+   "q": 1,
+   "free": 1
+  },
+  {
+   "n": "Quarterstaff",
+   "q": 1,
+   "free": 1
+  },
+  {
+   "n": "Pot, Iron",
+   "q": 1,
+   "free": 1
+  },
+  {
+   "n": "Shovel",
+   "q": 1,
+   "free": 1
+  },
+  {
+   "n": "Backpack",
+   "q": 1,
+   "free": 1
+  },
+  {
+   "n": "Cook's Utensils",
+   "q": 1,
+   "free": 1
+  },
+  {
+   "n": "Herbalism Kit",
+   "q": 1,
+   "free": 1
+  },
+  {
+   "n": "Ball bearings",
+   "q": 1,
+   "free": 1
+  },
+  {
+   "n": "Bell",
+   "q": 1,
+   "free": 1
+  },
+  {
+   "n": "Candle",
+   "q": 5,
+   "free": 1
+  },
+  {
+   "n": "Crowbar",
+   "q": 1,
+   "free": 1
+  },
+  {
+   "n": "Lantern, Hooded",
+   "q": 1,
+   "free": 1
+  },
+  {
+   "n": "Oil",
+   "q": 4,
+   "free": 1
+  },
+  {
+   "n": "Rations",
+   "q": 15,
+   "free": 1
+  },
+  {
+   "n": "Rope",
+   "q": 2,
+   "free": 1
+  },
+  {
+   "n": "Tinderbox",
+   "q": 2,
+   "free": 1
+  },
+  {
+   "n": "Waterskin",
+   "q": 2,
+   "free": 1
+  },
+  {
+   "n": "String",
+   "q": 10,
+   "free": 1
+  },
+  {
+   "n": "Bedroll",
+   "q": 1,
+   "free": 1
+  },
+  {
+   "n": "Torch",
+   "q": 10,
+   "free": 1
+  }
+ ],
+ "armor": "",
+ "shield": 0,
+ "gp": -81,
+ "acx": 0,
+ "magic": [],
+ "cx": [
+  {
+   "k": "Feature",
+   "n": "Vehicles (Land)",
+   "d": "Proficient, from Folk Hero."
+  },
+  {
+   "k": "Item",
+   "n": "Clothes, Common",
+   "d": "1 set, 3 lb."
+  },
+  {
+   "k": "Item",
+   "n": "Hammer",
+   "d": "1, 3 lb."
+  },
+  {
+   "k": "Item",
+   "n": "Pitons",
+   "d": "10, 2.5 lb."
+  }
+ ],
+ "det": {
+  "pers": "Thinking is for other people. I prefer action.",
+  "ideal": "Sincerity. There’s no good in pretending to be something I’m not. (Neutral)",
+  "bond": "I worked the land, I love the land, and I will protect the land.",
+  "flaw": "I have a weakness for the vices of the city, especially hard drink."
+ },
+ "cs": {},
+ "cb": {
+  "name": "Folk Hero",
+  "tool": "Cook's Utensils"
+ },
+ "hp": null,
+ "tmp": 0,
+ "used": {},
+ "rolls": []
+}

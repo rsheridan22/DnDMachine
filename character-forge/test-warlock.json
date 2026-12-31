@@ -1,0 +1,158 @@
+{
+ "id": "testwarlock",
+ "t": 1798662918037,
+ "name": "Test Warlock",
+ "cls": "warlock",
+ "lvl": 5,
+ "own": "",
+ "c2": "",
+ "l2": 1,
+ "own2": "",
+ "bg": "Criminal",
+ "sp": "Dwarf",
+ "lin": "",
+ "size": "Medium",
+ "met": "std",
+ "base": {
+  "str": 8,
+  "dex": 13,
+  "con": 12,
+  "int": 10,
+  "wis": 14,
+  "cha": 15
+ },
+ "bm": "111",
+ "b2": "",
+ "b1": "",
+ "adv": {
+  "4": {
+   "f": "Ability Score Improvement",
+   "a": "con",
+   "b": "cha"
+  }
+ },
+ "p": {
+  "sk": [
+   "Arcana",
+   "Deception"
+  ],
+  "lg": [
+   "Draconic",
+   "Orc"
+  ],
+  "ct": [
+   "Eldritch Blast",
+   "True Strike"
+  ],
+  "inv": [
+   "Agonizing Blast",
+   "Armor of Shadows",
+   "Eldritch Mind",
+   "Fiendish Vigor",
+   "Misty Visions"
+  ],
+  "pr": [
+   "Hellish Rebuke",
+   "Hex",
+   "Bane"
+  ]
+ },
+ "pk": 1,
+ "bpk": 1,
+ "items": [
+  {
+   "n": "Leather Armor",
+   "q": 1,
+   "free": 1
+  },
+  {
+   "n": "Dagger",
+   "q": 4,
+   "free": 1
+  },
+  {
+   "n": "Sickle",
+   "q": 1,
+   "free": 1
+  },
+  {
+   "n": "Backpack",
+   "q": 1,
+   "free": 1
+  },
+  {
+   "n": "Pouch",
+   "q": 2,
+   "free": 1
+  },
+  {
+   "n": "Book",
+   "q": 2,
+   "free": 1
+  },
+  {
+   "n": "Thieves' Tools",
+   "q": 1,
+   "free": 1
+  },
+  {
+   "n": "Orb",
+   "q": 1,
+   "free": 1
+  },
+  {
+   "n": "Crowbar",
+   "q": 1,
+   "free": 1
+  },
+  {
+   "n": "Clothes, Traveler's",
+   "q": 1,
+   "free": 1
+  },
+  {
+   "n": "Oil",
+   "q": 10,
+   "free": 1
+  },
+  {
+   "n": "Parchment",
+   "q": 10,
+   "free": 1
+  },
+  {
+   "n": "Tinderbox",
+   "q": 1,
+   "free": 1
+  },
+  {
+   "n": "Lamp",
+   "q": 1,
+   "free": 1
+  },
+  {
+   "n": "Ink Pen",
+   "q": 1,
+   "free": 1
+  },
+  {
+   "n": "Ink",
+   "q": 1,
+   "free": 1
+  }
+ ],
+ "armor": "none",
+ "shield": 0,
+ "gp": -119,
+ "acx": 0,
+ "magic": [],
+ "cx": [],
+ "det": {},
+ "cs": {},
+ "cb": {},
+ "hp": null,
+ "tmp": 0,
+ "form": "",
+ "used": {},
+ "rolls": []
+}

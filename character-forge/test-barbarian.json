@@ -1,0 +1,89 @@
+{
+ "id": "testbarbarian",
+ "t": 1798584052967,
+ "name": "Test Barbarian",
+ "cls": "barbarian",
+ "lvl": 5,
+ "own": "",
+ "c2": "",
+ "l2": 1,
+ "own2": "",
+ "bg": "Custom",
+ "sp": "Goliath",
+ "lin": "Hill",
+ "size": "",
+ "met": "std",
+ "base": {
+  "str": 15,
+  "dex": 13,
+  "con": 14,
+  "int": 8,
+  "wis": 10,
+  "cha": 12
+ },
+ "bm": "21",
+ "b2": "str",
+ "b1": "con",
+ "adv": {
+  "4": {
+   "f": "Ability Score Improvement",
+   "a": "str",
+   "b": "con"
+  }
+ },
+ "p": {
+  "cba": [
+   "str",
+   "con",
+   "cha"
+  ],
+  "cbs": [
+   "Deception",
+   "Performance"
+  ],
+  "cbf": [
+   "Savage Attacker"
+  ],
+  "sk": [
+   "Athletics",
+   "Intimidation"
+  ],
+  "pk": [
+   "Perception"
+  ],
+  "wm": [
+   "Greataxe",
+   "Handaxe",
+   "Maul"
+  ],
+  "lg": [
+   "Goblin",
+   "Giant"
+  ]
+ },
+ "pk": 0,
+ "bpk": 1,
+ "items": [],
+ "armor": "",
+ "shield": 0,
+ "gp": 0,
+ "acx": 0,
+ "magic": [],
+ "cx": [
+  {
+   "k": "Feature",
+   "n": "Homebrew feature",
+   "d": "Shows that hand-typed features are kept."
+  }
+ ],
+ "det": {},
+ "cs": {},
+ "cb": {
+  "name": "Discarded Mascot",
+  "tool": "Disguise Kit"
+ },
+ "hp": null,
+ "tmp": 0,
+ "used": {},
+ "rolls": []
+}
