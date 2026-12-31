@@ -3,6 +3,8 @@ import type { GameMap } from '@dnd/core';
 import { seenOf, type Fog } from './fog.ts';
 
 export const DARK = '#0b090d';
+/** Over places that were discovered, but that nobody sees now. */
+export const SHADE = 'rgba(11,9,20,.55)';
 /** How far what is seen reaches over its edge, in squares, so that walls keep their full width. */
 const EDGE = 0.14;
 const shapes = new WeakMap<Fog, Path2D>();
@@ -49,10 +51,22 @@ function shapeOf(fog: Fog, width: number, height: number): Path2D {
   return path;
 }
 
-export function drawFog(ctx: CanvasRenderingContext2D, map: GameMap, px: number, colour: string): void {
+/** Cover what is not discovered with a colour, and shade what the party doesn't see at this moment. */
+export function drawFog(
+  ctx: CanvasRenderingContext2D,
+  map: GameMap,
+  px: number,
+  colour: string,
+  shade = '',
+  now: Fog | undefined = map.fog?.now,
+): void {
   if (!map.fog) return;
   ctx.save();
   ctx.scale(px, px);
+  if (shade && now) {
+    ctx.fillStyle = shade;
+    ctx.fill(shapeOf(now, map.width, map.height));
+  }
   ctx.fillStyle = colour;
   ctx.fill(shapeOf(map.fog, map.width, map.height));
   ctx.restore();

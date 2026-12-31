@@ -1,6 +1,18 @@
 import { readMap, type GameMap } from '@dnd/core';
 import { expect, test } from 'vitest';
-import { explore, fogged, roomAt, seenBox, seenOf, uncover, wayTo, writeSeen } from '../src/maps/fog.ts';
+import {
+  explore,
+  fogged,
+  lightsOf,
+  look,
+  roomAt,
+  seenBox,
+  seenOf,
+  uncover,
+  wayTo,
+  writeSeen,
+  type Eye,
+} from '../src/maps/fog.ts';
 import * as M from '../src/maps/model.ts';
 import { reach } from '../src/maps/reach.ts';
 
@@ -30,12 +42,14 @@ function rooms(): GameMap {
     fog: { seen: '', sight: 'line' },
   };
 }
+const eye = (...at: number[]): Eye[] => [{ at, dark: 0, light: 0 }];
+const w = (x: number, door: 'closed') => ({ x1: x, y1: 0, x2: x, y2: 1, door });
 const count = (m: GameMap) => seenOf(m.fog!, m.terrain.length).reduce((a, b) => a + b, 0);
 const left = Array.from({ length: 48 }, (_, i) => i).filter((i) => i % 12 < 4);
 
 test('what is discovered is written and read', () => {
   const seen = Uint8Array.from({ length: 48 }, (_, i) => (i % 3 ? 0 : 1));
-  expect([...seenOf({ seen: writeSeen(seen), sight: 'line' }, 48)]).toEqual([...seen]);
+  expect([...seenOf({ seen: writeSeen(seen) }, 48)]).toEqual([...seen]);
   const m = uncover(rooms(), [0, 47]);
   expect(readMap(JSON.parse(JSON.stringify(m)))).toEqual(m);
   expect(uncover(m, [0])).toBe(m);
@@ -48,17 +62,64 @@ test('what is discovered is written and read', () => {
 });
 
 test('characters see up to walls and shut doors, and through open ones', () => {
-  const m = explore(rooms(), [12]);
+  const m = explore(rooms(), eye(12));
   expect(count(m)).toBe(16);
   const open = {
     ...m,
     walls: m.walls.map((w) => (w.door === 'closed' ? { ...w, door: 'open' as const } : w)),
   };
-  expect(count(explore(open, [12]))).toBeGreaterThan(16);
-  expect(count(explore({ ...rooms(), fog: { seen: '', sight: 5 } }, [12]))).toBe(6);
+  expect(count(explore(open, eye(12)))).toBeGreaterThan(16);
+  expect(count(explore({ ...rooms(), fog: { seen: '', sight: 5 } }, eye(12)))).toBe(6);
   const hand = { ...rooms(), fog: { seen: '', sight: 'hand' as const } };
-  expect(explore(hand, [12])).toBe(hand);
+  expect(explore(hand, eye(12))).toBe(hand);
   expect([...roomAt(rooms(), 13)].sort((a, b) => a - b)).toEqual(left);
+});
+
+test('in the dark, sight takes darkvision or light', () => {
+  const m: GameMap = {
+    ...M.newMap('Hall', 40, 1, 5, 'stone'),
+    fog: { seen: '', sight: 'line', dark: true },
+  };
+  const see = (map: GameMap, e: Partial<Eye>) =>
+    [...look(map, [{ at: [0], dark: 0, light: 0, ...e }], lightsOf(map), new Uint8Array(40))]
+      .map((on, i) => (on ? i : -1))
+      .filter((i) => i >= 0);
+  const upTo = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+  expect(see(m, {})).toEqual([0]);
+  expect(see(m, { dark: 60 })).toEqual(upTo(0, 12));
+  expect(see(m, { light: 40 })).toEqual(upTo(0, 8));
+  expect(see(m, { dark: 60, light: 40 })).toEqual(upTo(0, 12));
+  // A torch far away, in someone else's hand, and a fire.
+  const torch = { id: 't', x: 30, y: 0, size: 1, label: 'Torch', light: 10 };
+  const lit = { ...m, tokens: [torch] };
+  expect(see(lit, {})).toEqual([0, ...upTo(28, 32)]);
+  expect(see(lit, { dark: 60, blind: true })).toEqual([0]);
+  expect(
+    see(
+      M.editSquares(m, [20], (s) => ({ ...s, prop: 'fire' })),
+      {},
+    ),
+  ).toEqual([0, ...upTo(12, 28)]);
+  // A shut door between them keeps the light out of sight. By day, none of this matters.
+  const door = { ...lit, walls: [w(15, 'closed')] };
+  expect(see(door, {})).toEqual([0]);
+  expect(see({ ...lit, fog: { seen: '', sight: 'line' } }, {})).toEqual(upTo(0, 39));
+  expect(readMap(JSON.parse(JSON.stringify(lit)))).toEqual(lit);
+  expect(readMap({ ...m, fog: { ...m.fog!, now: { seen: 'f' } } }).fog).not.toHaveProperty('now');
+});
+
+test('monsters out of sight are left out, markers are remembered', () => {
+  const all = uncover(
+    { ...rooms(), tokens: [...rooms().tokens, { id: 'x', x: 6, y: 1, size: 1, label: 'Chest' }] },
+    Array.from({ length: 48 }, (_, i) => i),
+  );
+  const now = look(all, eye(12), [], new Uint8Array(48));
+  const seen = fogged(M.playerMap(all, true), all, now);
+  expect(seen.tokens.map((t) => t.label)).toEqual(['Ann', 'Chest']);
+  expect(count({ ...seen, fog: { ...seen.fog!, seen: seen.fog!.now!.seen } })).toBe(16);
+  // A villain made as a character is not the party's.
+  const none = fogged(M.playerMap(explore(rooms(), eye(17)), true), rooms(), now, () => false);
+  expect(none.tokens).toEqual([]);
 });
 
 test('a walk uncovers what was seen on the way', () => {
@@ -73,7 +134,7 @@ test('a walk uncovers what was seen on the way', () => {
 });
 
 test('covered squares are not in the players’ map at all', () => {
-  const all = explore(rooms(), [12]);
+  const all = explore(rooms(), eye(12));
   const seen = fogged(M.playerMap(all, true), all);
   const text = JSON.stringify(seen);
   expect(text).toContain('Hall');
@@ -108,10 +169,14 @@ test('a new size keeps what was discovered in its place', () => {
 test('the largest map stays quick', () => {
   const m = { ...M.newMap('Field', 200, 200, 5, 'grass'), fog: { seen: '', sight: 'line' as const } };
   const start = performance.now();
-  const half = explore(m, [100 * 200 + 100]);
+  const half = explore(m, eye(100 * 200 + 100));
   const first = performance.now() - start;
   expect(count(half)).toBe(40000);
-  explore(half, [5, 500, 9000]);
+  const party = Array.from({ length: 6 }, (_, i) => ({ at: [i * 6000 + 5], dark: 0, light: 0 }));
+  const again = performance.now();
+  look(m, party, [], new Uint8Array(40000));
+  expect(performance.now() - again).toBeLessThan(2000);
+  explore(half, eye(5, 500, 9000));
   console.log(
     `first look ${first.toFixed(0)} ms, the next ${(performance.now() - start - first).toFixed(0)} ms`,
   );

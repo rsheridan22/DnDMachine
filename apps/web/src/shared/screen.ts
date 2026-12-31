@@ -40,6 +40,8 @@ export interface SentNow {
   grid: boolean;
   /** The part to show: all of it when null, or as much as the party has discovered. */
   area: Rect | 'seen' | null;
+  /** What the party sees at this moment, written like the fog. Null when that is not kept. */
+  view: string | null;
   tokens: MapToken[];
   marks: Record<string, Mark>;
   fight: { round: number; turn: string | null; order: Seen[] } | null;
@@ -53,6 +55,7 @@ export const nothing: SentNow = {
   monsters: false,
   grid: true,
   area: null,
+  view: null,
   tokens: [],
   marks: {},
   fight: null,

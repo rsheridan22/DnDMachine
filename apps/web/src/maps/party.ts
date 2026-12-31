@@ -83,7 +83,7 @@ export class PartyScreen {
       this.again = true;
       return;
     }
-    const { map, tokens } = this.picture(s);
+    const { map, tokens, view } = this.picture(s);
     const mapText = JSON.stringify(map);
     const newMap = mapText !== this.map;
     const { fight, marks } = publicFight(s);
@@ -96,6 +96,7 @@ export class PartyScreen {
       monsters: s.showMonsters,
       grid: s.grid,
       area,
+      view,
       tokens,
       marks,
       fight,
@@ -128,10 +129,16 @@ export class PartyScreen {
       this.changed();
     })();
   }
-  private picture(s: Studio): { map: GameMap; tokens: GameMap['tokens'] } {
-    const { tokens, ...rest } = s.forParty;
+  private picture(s: Studio): { map: GameMap; tokens: GameMap['tokens']; view: string | null } {
+    const { tokens, fog, ...rest } = s.forParty;
+    // What they see now changes with every step, so it goes along with the tokens.
     // The map's name can give something away.
-    return { map: { ...rest, name: 'Map', tokens: [] }, tokens };
+    const { now, ...kept } = fog ?? { seen: '', sight: 'line' };
+    return {
+      map: { ...rest, name: 'Map', tokens: [], ...(fog ? { fog: kept } : {}) },
+      tokens,
+      view: now?.seen ?? null,
+    };
   }
 }
 

@@ -117,7 +117,11 @@ export function placeEncounter(
     }
     const c = characters.find((x) => x.id === id);
     if (!c) missing++;
-    else party.push(characterToken(c, characterSize(c), map.feetPerSquare));
+    else {
+      // A torch stays in hand.
+      const light = map.tokens.find((t) => t.ref?.type === 'character' && t.ref.id === id)?.light;
+      party.push({ ...characterToken(c, characterSize(c), map.feetPerSquare), ...(light ? { light } : {}) });
+    }
   }
   const foes: Unplaced[] = [];
   const names = new Map<string, number>();
