@@ -102,6 +102,19 @@ export function placeEncounter(
   let missing = 0;
   const party: Unplaced[] = [];
   for (const id of encounter.party) {
+    // A stand-in from the encounter page: a class and level without a sheet.
+    const standIn = /^standin:([a-z]+)\d*:(\d+)/.exec(id);
+    if (standIn) {
+      const name = standIn[1] === 'any' ? 'Character' : standIn[1]![0]!.toUpperCase() + standIn[1]!.slice(1);
+      const same = party.filter((t) => t.label.startsWith(name)).length;
+      party.push({
+        id: newId('tok'),
+        size: sizeInSquares('Medium', map.feetPerSquare),
+        label: same ? `${name} ${same + 1}` : name,
+        ref: { type: 'character', id },
+      });
+      continue;
+    }
     const c = characters.find((x) => x.id === id);
     if (!c) missing++;
     else party.push(characterToken(c, characterSize(c), map.feetPerSquare));

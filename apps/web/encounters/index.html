@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Encounters · DnDMachine</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700;800&family=Grenze+Gotisch:wght@500;700&display=swap"
+    />
+    <link rel="stylesheet" href="../src/characters/builder.css" />
+    <link rel="stylesheet" href="../src/encounters/encounters.css" />
+  </head>
+  <body>
+    <header id="top">
+      <div class="wrap">
+        <div class="bar">
+          <span id="saved" role="status"></span><button id="b-open">Encounters</button
+          ><button id="b-new">New</button>
+        </div>
+        <div class="hero">
+          <div class="who">
+            <h1 id="name">Encounters</h1>
+            <p id="line"></p>
+            <div class="acts">
+              <button id="b-map">Put on a map</button><button id="b-rename">Rename</button
+              ><button id="b-copy">Duplicate</button><button id="b-delete">Delete</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </header>
+    <main id="main" class="wrap">
+      <noscript>This page needs JavaScript.</noscript>
+      <div class="split">
+        <div class="left">
+          <section id="describe" class="grp"></section>
+          <section id="party" class="grp"></section>
+          <section id="suggest" class="grp"></section>
+          <section id="find" class="grp"></section>
+        </div>
+        <aside id="fight" class="grp" aria-label="This encounter"></aside>
+      </div>
+      <section id="sim" class="grp"></section>
+      <section id="notes" class="grp"></section>
+    </main>
+    <a id="mini" href="#fight"></a>
+    <dialog id="dlg" aria-labelledby="dlg-title"></dialog>
+    <footer>
+      <div class="wrap">
+        <p>
+          This work includes material from the System Reference Document 5.2.1 (“SRD 5.2.1”) by Wizards of the
+          Coast LLC, available at <a href="https://www.dndbeyond.com/srd">https://www.dndbeyond.com/srd</a>.
+          The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License,
+          available at
+          <a href="https://creativecommons.org/licenses/by/4.0/legalcode"
+            >https://creativecommons.org/licenses/by/4.0/legalcode</a
+          >.
+        </p>
+        <p>
+          Monster stat blocks quote the SRD, and the XP budget comes from it. Which monsters suit each other
+          or a place, their roles, the stand-in characters and everything about the simulation are our own
+          work, not rules text. The two Artificer classes and some of the spells on character sheets are not
+          part of the SRD. Structured data comes from the 5e-bits and Open5e databases. Unofficial; not
+          affiliated with or endorsed by Wizards of the Coast.
+        </p>
+      </div>
+    </footer>
+    <script type="module" src="../src/encounters/main.ts"></script>
+  </body>
+</html>

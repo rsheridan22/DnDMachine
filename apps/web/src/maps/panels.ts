@@ -145,7 +145,7 @@ function tokenCard(s: Studio): string {
     : '';
   const missing =
     t.ref && !c
-      ? `<p class="dim">${player ? 'This character is no longer saved here, so the token is a plain marker.' : 'No stat block was found for this monster.'}</p>`
+      ? `<p class="dim">${t.ref.id.startsWith('standin:') ? 'A stand-in character without a sheet, so there are no numbers to show.' : player ? 'This character is no longer saved here, so the token is a plain marker.' : 'No stat block was found for this monster.'}</p>`
       : '';
   const edit = saved
     ? ''
