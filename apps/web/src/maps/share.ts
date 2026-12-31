@@ -1,6 +1,7 @@
 // Pictures and paper: saving a map as a PNG and printing it at 1 inch for each square.
 import type { GameMap } from '@dnd/core';
 import { picture } from './draw.ts';
+import { inArtifact, saveFile } from '../shared/host.ts';
 import { CAPTION, MARGIN, type Layout, type Sheet } from './paging.ts';
 import { forget } from './textures.ts';
 
@@ -26,11 +27,16 @@ export const fileName = (name: string): string =>
 export async function savePng(map: GameMap, px: number, grid: boolean, name: string): Promise<void> {
   const c = await picture(map, { x: 0, y: 0, w: map.width, h: map.height }, px, grid);
   forget(px);
-  const url = URL.createObjectURL(await blobOf(c, 'image/png'));
-  const a = Object.assign(document.createElement('a'), { href: url, download: name });
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  await saveFile(name, await blobOf(c, 'image/png'));
 }
+
+const dataUrl = (b: Blob) =>
+  new Promise<string>((ok, no) => {
+    const r = new FileReader();
+    r.onload = () => ok(r.result as string);
+    r.onerror = () => no(r.error);
+    r.readAsDataURL(b);
+  });
 
 /** Dots per inch on paper. */
 const INK = 150;
@@ -62,7 +68,7 @@ export async function printMap(
   const style = document.createElement('style');
   const { w, h } = l.paper;
   // Sizes in inches. The sheet is a little shorter than the paper, so that rounding never adds an empty page.
-  style.textContent = `@page{size:${w}in ${h}in;margin:0}
+  const css = `@page{size:${w}in ${h}in;margin:0}
 #print section{width:${w}in;height:${h - 0.02}in;padding:${MARGIN}in}
 #print p{height:${CAPTION}in;line-height:${CAPTION}in}`;
   const done = () => {
@@ -75,7 +81,8 @@ export async function printMap(
   try {
     for (const [i, s] of l.sheets.entries()) {
       const c = await picture(map, s, INK, grid);
-      const url = URL.createObjectURL(await blobOf(c, 'image/jpeg', 0.92));
+      const blob = await blobOf(c, 'image/jpeg', 0.92);
+      const url = inArtifact ? await dataUrl(blob) : URL.createObjectURL(blob);
       urls.push(url);
       const img = Object.assign(new Image(), { src: url, alt: '' });
       img.style.width = `${s.w}in`;
@@ -94,6 +101,26 @@ export async function printMap(
   } finally {
     forget(INK);
   }
+  if (inArtifact) {
+    // Printing is not allowed there, so offer a page that prints itself once it is opened.
+    const page = document.implementation.createHTMLDocument(title || 'Map');
+    page.head.insertAdjacentHTML(
+      'beforeend',
+      '<meta charset="utf-8"><style>*{box-sizing:border-box;margin:0}img{display:block}section{break-after:page;overflow:hidden}p{font:12px sans-serif}</style>',
+    );
+    page.head.append(Object.assign(page.createElement('style'), { textContent: css }));
+    const sheets = page.createElement('div');
+    sheets.id = 'print';
+    sheets.append(...[...holder.children].map((x) => page.importNode(x, true)));
+    page.body.append(sheets);
+    page.body.setAttribute('onload', 'print()');
+    done();
+    return saveFile(
+      `${fileName(title)}-to-print.html`,
+      new Blob([`<!DOCTYPE html>${page.documentElement.outerHTML}`], { type: 'text/html' }),
+    );
+  }
+  style.textContent = css;
   document.head.append(style);
   document.documentElement.classList.add('printing');
   window.addEventListener('afterprint', done, { once: true });

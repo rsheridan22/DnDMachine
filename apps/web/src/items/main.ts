@@ -1,17 +1,9 @@
 // The item designer's page: a list to search, a form to design with, and a preview on a saved character.
 import { srdItems } from '@dnd/content';
-import {
-  browserBackend,
-  describeEffect,
-  findItem,
-  Library,
-  readItem,
-  sheetOf,
-  type Character,
-  type Item,
-} from '@dnd/core';
+import { describeEffect, findItem, readItem, sheetOf, type Character, type Item } from '@dnd/core';
 import { CL } from '@dnd/core/engine';
 import { download } from '../shared/download.ts';
+import { library, savedText } from '../shared/host.ts';
 import { esc, rulesHtml } from '../shared/html.ts';
 import { basesFor, basesInWords, fitBases, QUICK_WEAPONS } from './bases.ts';
 import { carry, newerOf, sameItem, updateCarried } from './carry.ts';
@@ -22,7 +14,6 @@ import { peers, powerCheck } from './power.ts';
 import { isWordsOnly, preview } from './preview.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const library = new Library(browserBackend());
 const BLOCKED = 'This browser is blocking storage, so nothing can be saved.';
 
 const TYPES: [Item['type'], string][] = [
@@ -206,8 +197,7 @@ function editPage(d: Draft): string {
   <div class="acts"><button type="submit" class="pri" id="save">Save item</button><button type="button" data-a="filedraft">Download as a file</button><span id="state" class="dim">${state()}</span></div>
   </form>${aside()}</div>`;
 }
-const state = () =>
-  dirty() ? 'Not saved yet' : shown.page === 'edit' && shown.draft.id ? 'Saved in this browser' : '';
+const state = () => (dirty() ? 'Not saved yet' : shown.page === 'edit' && shown.draft.id ? savedText() : '');
 
 // ---- preview and power check
 const aside = () =>
@@ -217,7 +207,7 @@ function tryOut(): string {
   const head = '<section class="grp first"><h3>Try it on a character</h3>';
   const c = party.find((x) => x.id === who);
   if (!c)
-    return `${head}<p>You have no saved characters yet. <a href="../characters/?new=1">Make one</a>, then come back to see what this changes.</p></section>`;
+    return `${head}<p>You have no saved characters yet. <a href="../characters/index.html?new=1">Make one</a>, then come back to see what this changes.</p></section>`;
   if (!item.bases.includes(base))
     base = item.bases.find((b) => c.items.some((i) => i.n === b)) ?? item.bases[0] ?? '';
   const p = preview(c, item, base || undefined);
@@ -479,7 +469,7 @@ async function withCharacter(change: (c: Character) => string): Promise<void> {
     await library.save('characters', c);
     await load();
     drawAround();
-    toast(`${esc(done)} <a href="../characters/?id=${esc(c.id)}">Open the sheet</a>`);
+    toast(`${esc(done)} <a href="../characters/index.html?id=${esc(c.id)}">Open the sheet</a>`);
   } catch {
     toast(BLOCKED);
   }

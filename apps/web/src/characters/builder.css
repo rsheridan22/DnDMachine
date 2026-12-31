@@ -837,3 +837,39 @@ footer a {
   display: block;
   opacity: 0.75;
 }
+/* The menu at the top of every page. */
+:root {
+  --menu: 44px;
+}
+#tools {
+  display: flex;
+  height: var(--menu);
+  overflow-x: auto;
+  background: #1c1a22;
+  padding-inline: max(4px, calc((100vw - 1176px) / 2 - 14px));
+}
+#tools a {
+  flex: none;
+  display: flex;
+  align-items: center;
+  padding: 0 14px;
+  color: #fff;
+  font-weight: 700;
+  text-decoration: none;
+}
+#tools a:hover {
+  text-decoration: underline;
+}
+#tools a[aria-current] {
+  background: #f2c230;
+  color: #1c1a22;
+}
+#tools a:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -4px;
+}
+@media print {
+  #tools {
+    display: none;
+  }
+}

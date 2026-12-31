@@ -1,13 +1,6 @@
 // The map page: saved maps, saving, and carrying out what buttons, keys and forms ask for.
-import {
-  browserBackend,
-  Library,
-  newId,
-  readMap,
-  type Encounter,
-  type GameMap,
-  type LibraryFile,
-} from '@dnd/core';
+import { newId, readMap, type Encounter, type GameMap, type LibraryFile } from '@dnd/core';
+import { library, savedText } from '../shared/host.ts';
 import { download } from '../shared/download.ts';
 import { picture } from './draw.ts';
 import { generate, type DungeonOptions } from './generate.ts';
@@ -22,7 +15,6 @@ import { texture } from './textures.ts';
 import { TOOLS, toolOf, type ToolId } from './tools.ts';
 import { mergeWalls, setLine, type Door } from './walls.ts';
 
-const library = new Library(browserBackend());
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const value = (id: string) => $<HTMLInputElement | HTMLSelectElement>(id).value;
 const whole = (id: string, lo: number, hi: number, or: number) => {
@@ -74,7 +66,7 @@ function saveNow(): Promise<void> {
   const mine = library.save('maps', studio?.map.id === map.id ? studio.named(map) : map);
   return (saving = Promise.all([saving, mine])
     .then(() => {
-      if (!waiting) $('saved').textContent = 'Saved in this browser';
+      if (!waiting) $('saved').textContent = savedText();
     })
     .catch(() => {
       $('saved').textContent = 'Not saved';
@@ -225,7 +217,7 @@ function openMap(saved: GameMap, push = true): void {
   $('start').hidden = true;
   $('start').innerHTML = '';
   for (const id of ['studio', 'map-name', 'b-maps']) $(id).hidden = false;
-  $('saved').textContent = 'Saved in this browser';
+  $('saved').textContent = savedText();
   Object.assign(panel, { size: null, sure: false, encounter: '', busy: '', tab: 'draw' });
   small = null;
   if (!studio)
@@ -288,7 +280,7 @@ async function route(): Promise<void> {
     const maps = await library.list('maps');
     if (id) {
       const map = maps.find((m) => m.id === id);
-      return map ? openMap(map, false) : await showStart('That map is not saved in this browser.');
+      return map ? openMap(map, false) : await showStart('That map is not among your saved maps.');
     }
     const e = (await library.list('encounters')).find((x) => x.id === encounter);
     const map = maps.find((m) => m.id === e?.mapId);

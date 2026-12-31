@@ -1,7 +1,7 @@
+import { saveFile } from './host.ts';
+
 /** Offer text as a file. */
 export function download(name: string, text: string, type: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type }));
-  const a = Object.assign(document.createElement('a'), { href: url, download: name });
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  // A viewer who says no needs no message.
+  saveFile(name, new Blob([text], { type })).catch(() => {});
 }

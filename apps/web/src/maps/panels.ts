@@ -141,7 +141,7 @@ function tokenCard(s: Studio): string {
     : `<span class="disc" style="background:${tokenColour(c ? t.ref : undefined)}">${esc(initials(t.label))}</span>`;
   const head = `<div class="who2">${face}<div><h3>${esc(saved ? saved.name || 'Unnamed' : t.label || 'Marker')}</h3>${c ? `<p class="dim">${esc(c.line)}</p>` : ''}</div></div>`;
   const links = saved
-    ? `<div class="row links"><a class="btn" id="sheet-link" href="../characters/?id=${esc(encodeURIComponent(saved.id))}">Open the sheet</a><a class="btn" href="../characters/?new=1">New character</a></div>`
+    ? `<div class="row links"><a class="btn" id="sheet-link" href="../characters/index.html?id=${esc(encodeURIComponent(saved.id))}">Open the sheet</a><a class="btn" href="../characters/index.html?new=1">New character</a></div>`
     : '';
   const missing =
     t.ref && !c
@@ -272,7 +272,7 @@ function people(s: Studio, p: Panel): string {
     const on = s.tokenOf(c.id);
     const name = esc(c.name || 'Unnamed');
     const held = s.hand?.type === 'character' && s.hand.id === c.id;
-    return `<li class="person" draggable="true" data-drag="${esc(c.id)}"><span class="crest">${crest(c.cls, c.sp)}</span><div><b>${name}</b><small>${esc(x?.line ?? '')}</small>${x ? `<small class="dim">AC ${x.ac} · HP ${x.hp} · ${esc(speedText({ walk: x.speeds.walk ?? 0 }))} · passive Perception ${x.passive}</small>` : ''}<div class="mini">${button('hold', c.id, on ? 'Move' : 'Place', held, `aria-label="${on ? 'Move' : 'Place'} ${name}"`)}${on ? button('find', c.id, 'Show', null, `aria-label="Show ${name} on the map"`) : ''}<a href="../characters/?id=${esc(encodeURIComponent(c.id))}" aria-label="Sheet of ${name}">Sheet</a></div></div></li>`;
+    return `<li class="person" draggable="true" data-drag="${esc(c.id)}"><span class="crest">${crest(c.cls, c.sp)}</span><div><b>${name}</b><small>${esc(x?.line ?? '')}</small>${x ? `<small class="dim">AC ${x.ac} · HP ${x.hp} · ${esc(speedText({ walk: x.speeds.walk ?? 0 }))} · passive Perception ${x.passive}</small>` : ''}<div class="mini">${button('hold', c.id, on ? 'Move' : 'Place', held, `aria-label="${on ? 'Move' : 'Place'} ${name}"`)}${on ? button('find', c.id, 'Show', null, `aria-label="Show ${name} on the map"`) : ''}<a href="../characters/index.html?id=${esc(encodeURIComponent(c.id))}" aria-label="Sheet of ${name}">Sheet</a></div></div></li>`;
   });
   const waiting = s.characters.filter((c) => !s.tokenOf(c.id)).length;
   const words = p.search.toLowerCase().split(/\s+/).filter(Boolean);
@@ -284,8 +284,8 @@ function people(s: Studio, p: Panel): string {
   return `<h3>Characters</h3>${
     rows.length
       ? `<p class="dim">Press Place and then a square, or drag a row onto the map.</p><ul class="people">${rows.join('')}</ul>${waiting ? button('party', '', waiting === s.characters.length ? 'Place everyone' : `Place the other ${waiting}`, null, 'class="pri"') : '<p class="dim">Everyone is on the map.</p>'}`
-      : '<p>No characters are saved in this browser yet.</p>'
-  }<a class="btn" href="../characters/?new=1">New character</a>
+      : '<p>You have no saved characters yet.</p>'
+  }<a class="btn" href="../characters/index.html?new=1">New character</a>
 <h3>Monsters</h3>${
     p.loading
       ? '<p class="dim">Loading…</p>'
@@ -308,7 +308,7 @@ function encounterTab(s: Studio, p: Panel): string {
   const list = s.encounters;
   const e = list.find((x) => x.id === p.encounter) ?? list.find((x) => x.mapId === s.map.id) ?? list[0];
   if (!e)
-    return '<h3>Encounter</h3><p>No encounters are saved in this browser yet. Build one with the encounter tool, then place it here.</p>';
+    return '<h3>Encounter</h3><p>You have no saved encounters yet. Build one with the encounter tool, then place it here.</p>';
   const name = (id: string) =>
     s.characters.find((c) => c.id === id)?.name || 'A character that is not saved here';
   const linked = list.filter((x) => x.mapId === s.map.id);

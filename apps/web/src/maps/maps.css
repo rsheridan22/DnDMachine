@@ -77,7 +77,7 @@
 #studio {
   display: grid;
   grid-template-columns: 170px minmax(0, 1fr) 350px;
-  height: calc(100dvh - 62px);
+  height: calc(100dvh - 62px - var(--menu));
   min-height: 460px;
 }
 #tools {

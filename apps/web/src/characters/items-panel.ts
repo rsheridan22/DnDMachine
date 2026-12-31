@@ -56,7 +56,7 @@ export function itemsPanel(c: Character, sheet: Sheet, q: Queries, B: Button): s
   });
   return `<section class="grp"><h3>Magic items <span class="cnt">Attuned to ${attuned} of ${attuneMax}</span></h3>${rows.join('')}
  <p class="dim">Items in use change your sheet by themselves. Ask your DM before adding one.</p>
- <div class="row"><label>Search ${srdItems.length} magic items${own.length ? ` and ${own.length} of your own` : ''}<input type="search" id="q-magic" data-q="magic" value="${esc(q.magic)}" placeholder="Ring, cloak, legendary…"></label></div><div id="g-magic">${itemSearch(q, B)}</div><p style="margin-top:12px"><a href="../items/">Design your own item</a></p></section>`;
+ <div class="row"><label>Search ${srdItems.length} magic items${own.length ? ` and ${own.length} of your own` : ''}<input type="search" id="q-magic" data-q="magic" value="${esc(q.magic)}" placeholder="Ring, cloak, legendary…"></label></div><div id="g-magic">${itemSearch(q, B)}</div><p style="margin-top:12px"><a href="../items/index.html">Design your own item</a></p></section>`;
 }
 
 export function itemSearch(q: Queries, B: Button): string {
