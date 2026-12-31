@@ -546,3 +546,8 @@ abbr {
     overflow: hidden;
   }
 }
+
+/* Above the hint, which stays readable. */
+.editing #roll {
+  bottom: 64px;
+}

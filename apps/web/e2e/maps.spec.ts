@@ -317,10 +317,14 @@ test('ability areas and lines of sight stop at walls', async ({ page }) => {
   // By keyboard: a cone of 15 feet to the right reaches 3 squares, so not the Ogre at 5.
   await page.click('.abl button:has-text("Burning Hands")');
   await expect(caught).toContainText('(5 squares): nobody');
+  // Fireball again, aimed with the arrow keys: the wall is at 12, and past it only the second Ogre is caught.
+  await page.click('.abl button:has-text("Fireball")');
+  await click(page, 11, 5);
+  await expect(caught).toContainText(/squares\): Ogre$/);
   await page.locator('#map').focus();
-  for (let i = 0; i < 9; i++) await page.keyboard.press('ArrowLeft');
-  for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowDown');
-  await expect(caught).toContainText('nobody');
+  for (let i = 0; i < 10; i++) await page.keyboard.press('ArrowRight');
+  await expect(caught).toContainText('Ogre 2');
+  await expect(caught).not.toContainText(/Ogre, /);
   await page.keyboard.press('Escape');
   await expect(caught).toHaveCount(0);
   // A monster has the same panel.
