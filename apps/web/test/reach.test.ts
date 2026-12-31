@@ -5,7 +5,8 @@ import { describe, expect, it } from 'vitest';
 import { characterSize, fromCharacter, fromMonster, speedText } from '../src/maps/creature.ts';
 import { newMap, paint } from '../src/maps/model.ts';
 import { characterToken, fitTokens } from '../src/maps/place.ts';
-import { footprint, reach, sight } from '../src/maps/reach.ts';
+import { footprint, reach } from '../src/maps/reach.ts';
+import { sight } from '../src/maps/sight.ts';
 import { setLine, type Door } from '../src/maps/walls.ts';
 
 const W = 21;

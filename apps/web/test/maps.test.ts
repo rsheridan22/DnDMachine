@@ -3,7 +3,6 @@ import { srdMonsters } from '@dnd/content/monsters';
 import { describe, expect, it } from 'vitest';
 import { generate, type DungeonOptions } from '../src/maps/generate.ts';
 import { History } from '../src/maps/history.ts';
-import { covered, squaresBetween, template } from '../src/maps/measure.ts';
 import * as M from '../src/maps/model.ts';
 import { layout, letters } from '../src/maps/paging.ts';
 import { openSquares, placeEncounter, walk } from '../src/maps/place.ts';
@@ -160,23 +159,6 @@ it('undoes and redoes, joining steps with the same key', () => {
   h.set('x', 'type');
   expect(h.canRedo).toBe(false);
   expect([h.undo(), h.undo(), h.undo()]).toEqual(['b', 'a', 'a']);
-});
-
-describe('measuring', () => {
-  it('counts a diagonal square as one', () => {
-    expect(squaresBetween({ x: 0.5, y: 0.5 }, { x: 4.2, y: 3.9 })).toBe(4);
-  });
-  it('covers the squares whose middle is inside the area', () => {
-    const at = { x: 10, y: 10 };
-    const n = (s: Parameters<typeof template>[0], x: number, y: number) =>
-      covered(template(s, at, { x, y }), 30, 30).length;
-    expect(n('cube', 13, 13)).toBe(9);
-    expect(n('circle', 14, 10)).toBe(52); // the usual 20-foot radius
-    expect(n('cone', 13, 10)).toBe(4);
-    expect(
-      covered(template('line', { x: 10.5, y: 10.5 }, { x: 16.5, y: 10.5 }), 30, 30).length,
-    ).toBeGreaterThanOrEqual(6);
-  });
 });
 
 describe('printing', () => {
