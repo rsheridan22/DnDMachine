@@ -1,5 +1,5 @@
 // One fight, from initiative until one side has nobody standing. No map: everyone can reach everyone. The tactics are
-// written out for the DM in `assumptions` (see report.ts); change them together.
+// written out for the DM in `assumptions` in report.ts; change them together.
 import type { Ability } from '@dnd/core';
 import { average, rollDice, type Rng } from './dice.ts';
 import type { Area, Cond, Part, Pc, PcSpell, Plan, Rider, Strike, Tactics, Unit } from './types.ts';
@@ -51,6 +51,9 @@ export interface Body {
   reckless: boolean;
   aim: boolean;
   dealt: number;
+  /** Damage dealt by each attack or spell, and damage lost to Resistance and Immunity. */
+  by: Record<string, number>;
+  lost: number;
   // characters
   raging: boolean;
   innate: boolean;
@@ -80,6 +83,8 @@ export interface Outcome {
   winner: 1 | 0 | -1;
   rounds: number;
   bodies: Body[];
+  /** The first character to drop. */
+  first: Body | null;
 }
 
 const CONDS: Cond[] = [
@@ -132,6 +137,8 @@ function start(u: Unit): Body {
     reckless: false,
     aim: false,
     dealt: 0,
+    by: {},
+    lost: 0,
     raging: false,
     innate: false,
     favor: false,
@@ -196,10 +203,13 @@ export function fight(units: Unit[], tactics: Tactics, random: Rng, maxRounds = 
   const all = units.map(start);
   const sides: [Body[], Body[]] = [all.filter((b) => b.u.side === 0), all.filter((b) => b.u.side === 1)];
   const lastArrival = Math.max(1, ...units.map((u) => u.round));
-  const limit = Math.max(maxRounds, lastArrival + 30);
+  const limit = maxRounds + lastArrival - 1;
   const here = new Set<Body>();
   let order: Body[] = [];
   let turn: Body | null = null;
+  let first: Body | null = null;
+  /** The attack or spell being worked out, for the damage totals. */
+  let label = '';
 
   const d = (n: number) => 1 + Math.floor(random() * n);
   const roll = (x: Part['dice'], crit = false, low = false) => rollDice(x, random, crit, low);
@@ -302,6 +312,7 @@ export function fight(units: Unit[], tactics: Tactics, random: Rng, maxRounds = 
       const m = mult(t, type);
       const got = m === 0 ? 0 : Math.floor(Math.max(0, n) * m);
       total += got;
+      if (m < 1) by.lost += n - got;
       if (got && type === 'radiant') holy = true;
       if (got && t.u.regen?.stop.includes(type)) t.noRegen = true;
     }
@@ -323,7 +334,9 @@ export function fight(units: Unit[], tactics: Tactics, random: Rng, maxRounds = 
       return;
     }
     if (bloodied(t)) by.blood = true;
-    by.dealt += Math.min(total, t.hp + t.temp);
+    const real = Math.min(total, t.hp + t.temp);
+    by.dealt += real;
+    by.by[label] = (by.by[label] ?? 0) + real;
     const soaked = Math.min(t.temp, total);
     t.temp -= soaked;
     const rest = total - soaked;
@@ -362,6 +375,7 @@ export function fight(units: Unit[], tactics: Tactics, random: Rng, maxRounds = 
     refresh(t);
   }
   function fall(t: Body) {
+    first ??= t;
     t.down = true;
     t.wasDown = true;
     t.stable = false;
@@ -371,6 +385,7 @@ export function fight(units: Unit[], tactics: Tactics, random: Rng, maxRounds = 
     freeGrapples(t);
   }
   function die(t: Body) {
+    if (t.u.hero) first ??= t;
     t.hp = 0;
     t.down = t.gone = true;
     t.wasDown = true;
@@ -428,6 +443,7 @@ export function fight(units: Unit[], tactics: Tactics, random: Rng, maxRounds = 
   }
   /** One attack roll. Returns true on a hit. */
   function attack(b: Body, s: Strike, t: Body): boolean {
+    label = s.name;
     const adv = advOf(b, s, t);
     b.aim = false;
     t.marked = false;
@@ -589,6 +605,7 @@ export function fight(units: Unit[], tactics: Tactics, random: Rng, maxRounds = 
     for (const t of targets) resolve(b, s, t, rolled, later);
   }
   function resolve(b: Body, s: Strike, t: Body, rolled: [Part, number][], later: Hit) {
+    label = s.name;
     const dc = s.dc! + (s.spell && b.innate ? 1 : 0);
     const conds = s.riders.flatMap((r) => r.conds);
     const ok = save(t, s.ability!, dc, !!s.spell, conds);
@@ -615,6 +632,7 @@ export function fight(units: Unit[], tactics: Tactics, random: Rng, maxRounds = 
         if (!next) return;
         t = next;
       }
+      label = s.name;
       if (s.kind === 'attack') attack(b, s, t);
       else
         hurt(
@@ -774,6 +792,7 @@ export function fight(units: Unit[], tactics: Tactics, random: Rng, maxRounds = 
     if (b.u.aura && !b.gone && !helpless(b)) {
       const l = foes(b);
       const { part, feet } = b.u.aura;
+      label = 'Aura';
       const n = caught({ shape: 'emanation', feet }, l.length, tactics.area);
       for (let i = 0; i < n && l.length; i++)
         hurt(l.splice(Math.floor(random() * l.length), 1)[0]!, [[part.type, roll(part.dice)]], b, {});
@@ -923,7 +942,8 @@ export function fight(units: Unit[], tactics: Tactics, random: Rng, maxRounds = 
   }
 
   function heroTurn(b: Body, pc: Pc) {
-    let action = !rescue(b, pc);
+    const action = !rescue(b, pc);
+    let swung = false;
     if (!foes(b).length) return;
     let t = target(b)!;
 
@@ -1015,12 +1035,15 @@ export function fight(units: Unit[], tactics: Tactics, random: Rng, maxRounds = 
         if (spell.spell.lasting) b.conc = { kind: spell.spell.lasting, strike: spell.strike };
         // Spirit Guardians does nothing until enemies end their turns in it.
         if (spell.spell.name !== 'Spirit Guardians') use(b, spell.strike, t);
-      } else attackAction(b, pc);
-      action = false;
+      } else {
+        attackAction(b, pc);
+        swung = true;
+      }
     }
     if (b.pool.surge > 0 && foes(b).length && pc.weapons.length && !b.down && !helpless(b)) {
       b.pool.surge--;
       attackAction(b, pc);
+      swung = true;
     }
     if (b.down || helpless(b) || !b.bonusLeft) return;
     selfHeal(b, pc);
@@ -1034,7 +1057,7 @@ export function fight(units: Unit[], tactics: Tactics, random: Rng, maxRounds = 
         const x = target(b);
         if (x) use(b, strike.strike, x);
       }
-    } else if (pc.dual) {
+    } else if (pc.dual && swung) {
       const x = target(b);
       b.bonusLeft = false;
       if (x) attack(b, pc.dual.off, x);
@@ -1157,5 +1180,5 @@ export function fight(units: Unit[], tactics: Tactics, random: Rng, maxRounds = 
     if (lost(0) || (lost(1) && !waiting(1))) break;
   }
   const winner = lost(0) ? 0 : lost(1) && !waiting(1) ? 1 : -1;
-  return { winner, rounds: round, bodies: all };
+  return { winner, rounds: round, bodies: all, first };
 }
