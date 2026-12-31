@@ -1,6 +1,8 @@
 // The map page: saved maps, saving, and carrying out what buttons, keys and forms ask for.
 import { newId, readMap, type Encounter, type Fight, type GameMap, type LibraryFile } from '@dnd/core';
-import { library, savedText } from '../shared/host.ts';
+import { changeCampaign, joinCampaign } from '../shared/campaign.ts';
+import { beforeLeaving, library, savedText } from '../shared/host.ts';
+import { put } from '../shared/put.ts';
 import { download } from '../shared/download.ts';
 import { picture } from './draw.ts';
 import * as F from './fight.ts';
@@ -77,34 +79,13 @@ function saveNow(): Promise<void> {
     }));
 }
 addEventListener('pagehide', () => void saveNow());
+beforeLeaving(saveNow);
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') void saveNow();
   else if (studio) void loadOthers();
 });
 
 // ---- showing ---------------------------------------------------------------------------------------------------
-
-/** Replace a part of the page, keeping the focus, the text cursor and opened sections. */
-function put(el: HTMLElement, html: string): void {
-  if (el.dataset.html === String(html.length) && lastHtml.get(el) === html) return;
-  lastHtml.set(el, html);
-  el.dataset.html = String(html.length);
-  const active = document.activeElement as HTMLInputElement | null;
-  const id = active && el.contains(active) ? active.id : '';
-  const text =
-    id && active && 'selectionStart' in active ? [active.selectionStart, active.selectionEnd] : null;
-  const open = new Map(
-    [...el.querySelectorAll<HTMLDetailsElement>('details[data-d]')].map((d) => [d.dataset.d!, d.open]),
-  );
-  el.innerHTML = html;
-  for (const d of el.querySelectorAll<HTMLDetailsElement>('details[data-d]'))
-    d.open = open.get(d.dataset.d!) ?? d.open;
-  if (!id) return;
-  const again = document.getElementById(id) as HTMLInputElement | null;
-  again?.focus({ preventScroll: true });
-  if (text && text[0] !== null) again?.setSelectionRange(text[0]!, text[1] ?? null);
-}
-const lastHtml = new WeakMap<HTMLElement, string>();
 
 function show(): void {
   if (!studio) return;
@@ -287,6 +268,8 @@ async function create(map: GameMap): Promise<void> {
   openMap(clean);
   waiting = clean;
   await saveNow();
+  const joined = await joinCampaign('maps', clean.id);
+  if (joined) note(`Added to ${joined}.`);
 }
 
 /** Open what the address asks for. */
@@ -325,6 +308,11 @@ async function link(id: string, mapId: string | undefined): Promise<Encounter | 
   if (mapId) next.mapId = mapId;
   else delete next.mapId;
   await library.save('encounters', next);
+  // A campaign with the encounter gets its map as well.
+  if (mapId)
+    for (const c of await library.list('campaigns'))
+      if (c.encounters.includes(id) && !c.maps.includes(mapId))
+        await changeCampaign(c.id, (x) => ({ ...x, maps: [...x.maps, mapId] }));
   return next;
 }
 async function placeOnMap(id: string): Promise<void> {
@@ -823,7 +811,11 @@ async function load(el: HTMLInputElement): Promise<void> {
   try {
     const { added } = await library.importFile(await file.text());
     const others =
-      added.characters.length + added.items.length + added.encounters.length + added.fights.length;
+      added.characters.length +
+      added.items.length +
+      added.encounters.length +
+      added.fights.length +
+      added.campaigns.length;
     if (added.maps.length === 1 && !others) return openMap(added.maps[0]!);
     await showStart(
       `${added.maps.length} ${added.maps.length === 1 ? 'map' : 'maps'} added${others ? `, and ${others} other records` : ''}.`,

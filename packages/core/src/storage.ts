@@ -1,8 +1,8 @@
 // The one place that saves things. Tools use Library and never touch browser storage themselves.
 import { readCharacter, isCharacter } from './character.ts';
 import { readItem } from './item.ts';
-import { readEncounter, readFight, readMap } from './play.ts';
-import type { Character, Encounter, Fight, GameMap, Item } from './types.ts';
+import { readCampaign, readEncounter, readFight, readMap } from './play.ts';
+import type { Campaign, Character, Encounter, Fight, GameMap, Item } from './types.ts';
 
 export interface Kinds {
   characters: Character;
@@ -10,9 +10,10 @@ export interface Kinds {
   encounters: Encounter;
   maps: GameMap;
   fights: Fight;
+  campaigns: Campaign;
 }
 export type Kind = keyof Kinds;
-export const KINDS: Kind[] = ['characters', 'items', 'encounters', 'maps', 'fights'];
+export const KINDS: Kind[] = ['characters', 'items', 'encounters', 'maps', 'fights', 'campaigns'];
 type Row = { id: string } & Record<string, unknown>;
 
 /** Where records live. The browser uses IndexedDB; tests use memory. A server could be added here later. */
@@ -36,7 +37,7 @@ export function browserBackend(name = 'dndmachine'): Backend {
   let opening: Promise<IDBDatabase> | undefined;
   const open = () =>
     (opening ??= new Promise((resolve, reject) => {
-      const q = indexedDB.open(name, 2);
+      const q = indexedDB.open(name, 3);
       q.onupgradeneeded = () => {
         for (const k of KINDS)
           if (!q.result.objectStoreNames.contains(k)) q.result.createObjectStore(k, { keyPath: 'id' });
@@ -78,6 +79,7 @@ const readers: { [K in Kind]: (x: unknown) => Kinds[K] | null } = {
   encounters: (x) => (x && typeof x === 'object' ? readEncounter(x) : null),
   maps: (x) => (x && typeof x === 'object' ? readMap(x) : null),
   fights: (x) => readFight(x),
+  campaigns: (x) => (x && typeof x === 'object' ? readCampaign(x) : null),
 };
 
 export interface LibraryFile {
@@ -88,6 +90,25 @@ export interface LibraryFile {
   encounters?: unknown[];
   maps?: unknown[];
   fights?: unknown[];
+  campaigns?: unknown[];
+}
+
+/** Point a record at the new ids of what it uses. */
+function relink(kind: Kind, record: Kinds[Kind], now: (kind: Kind, id: string) => string): void {
+  const r = record as Partial<Encounter & GameMap & Fight & Campaign>;
+  if (r.mapId) r.mapId = now('maps', r.mapId);
+  if (r.encounterId) r.encounterId = now('encounters', r.encounterId);
+  if (kind === 'encounters') r.party = r.party!.map((x) => now('characters', x));
+  if (kind === 'maps')
+    for (const { ref } of r.tokens!) if (ref?.type === 'character') ref.id = now('characters', ref.id);
+  if (kind === 'campaigns') {
+    for (const k of ['characters', 'encounters', 'maps', 'items'] as const)
+      r[k] = r[k]!.map((x) => now(k, x));
+    for (const s of r.scenes!) {
+      if (s.mapId) s.mapId = now('maps', s.mapId);
+      if (s.encounterId) s.encounterId = now('encounters', s.encounterId);
+    }
+  }
 }
 
 export class Library {
@@ -112,6 +133,34 @@ export class Library {
     return file;
   }
 
+  /** One campaign with everything it uses, to share it or move it to another computer. */
+  async exportCampaign(c: Campaign): Promise<LibraryFile> {
+    const pick = async (kind: Kind, wanted: (x: Row) => boolean) =>
+      (await this.backend.all(kind)).filter(wanted);
+    const used = (key: 'encounterId' | 'mapId') => c.scenes.map((s) => s[key]);
+    const encounters = await pick('encounters', (x) =>
+      [...c.encounters, ...used('encounterId')].includes(x.id),
+    );
+    const mapIds = new Set([...c.maps, ...used('mapId'), ...encounters.map((x) => x.mapId)]);
+    const maps = await pick('maps', (x) => mapIds.has(x.id));
+    // Characters who are only in an encounter or on a map belong to it as well.
+    const people = new Set([
+      ...c.characters,
+      ...encounters.flatMap((x) => readEncounter(x).party),
+      ...maps.flatMap((x) => readMap(x).tokens.map((t) => t.ref?.id)),
+    ]);
+    return {
+      format: 'dndmachine',
+      v: 1,
+      characters: await pick('characters', (x) => people.has(x.id)),
+      items: await pick('items', (x) => c.items.includes(x.id)),
+      maps,
+      encounters,
+      fights: await pick('fights', (x) => mapIds.has(x.mapId as string)),
+      campaigns: [c],
+    };
+  }
+
   /**
    * Read a file: one character, a list of characters (both from Character forge) or a backup. A record whose id is
    * already used gets a new one, so importing never overwrites. Throws when nothing in the file can be read.
@@ -126,11 +175,12 @@ export class Library {
       encounters: [],
       maps: [],
       fights: [],
+      campaigns: [],
     };
     let skipped = 0;
-    /** Maps that got a new id. Encounters and fights point to them, so those come after. */
+    /** Records that got a new id. Others point to them, so those come after. */
     const moved = new Map<string, string>();
-    for (const kind of ['characters', 'items', 'maps', 'encounters', 'fights'] as const) {
+    for (const kind of ['characters', 'items', 'maps', 'encounters', 'fights', 'campaigns'] as const) {
       const used = new Set((await this.backend.all(kind)).map((x) => x.id));
       for (const raw of Array.isArray(file[kind]) ? file[kind] : []) {
         const record = readers[kind](raw);
@@ -139,12 +189,11 @@ export class Library {
           continue;
         }
         const { id } = record;
-        const placed = record as { mapId?: string };
-        if (placed.mapId) placed.mapId = moved.get(placed.mapId) ?? placed.mapId;
+        relink(kind, record, (k, old) => moved.get(`${k}/${old}`) ?? old);
         while (used.has(record.id))
           record.id =
             kind === 'items' ? `${record.id}-2` : Math.random().toString(36).slice(2, 12).padEnd(10, '0');
-        if (kind === 'maps' && record.id !== id) moved.set(id, record.id);
+        if (record.id !== id) moved.set(`${kind}/${id}`, record.id);
         used.add(record.id);
         await this.save(kind, record as never);
         (added[kind] as unknown[]).push(record);

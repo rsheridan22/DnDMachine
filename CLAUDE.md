@@ -20,6 +20,7 @@ A D&D toolkit that runs in the browser. The plan and its phases are in docs/PLAN
 - Only the foundation or review agent changes `packages/core`. Other tools ask for what they need.
 - Save through `library` in `apps/web/src/shared/host.ts`, never with browser storage directly. Download through `saveFile` there. Both also work inside the artifact.
 - `vite.config.ts` puts the menu (`#main-menu`) on every page. Links between pages name the file: `../maps/index.html`.
+- A new record made in a tool calls `joinCampaign` in `src/shared/campaign.ts`, and links to another tool go through `withCampaign`.
 - Treat imported files as untrusted: read them with a reader, and escape text with `src/shared/html.ts`.
 - This repository is public. No text from paid books, no campaign secrets, no players' names.
 - `packages/core/test/golden.json` was recorded from the original engine. If a rule fix changes it, say so in the pull request.

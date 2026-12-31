@@ -4,6 +4,7 @@ import { defineConfig, type Plugin } from 'vite';
 const here = import.meta.dirname;
 /** `vite build --mode artifact` makes the version that runs inside one claude.ai artifact: see artifact/index.html. */
 const NAMES: Record<string, string> = {
+  campaigns: 'Campaigns',
   characters: 'Characters',
   maps: 'Maps',
   encounters: 'Encounters',

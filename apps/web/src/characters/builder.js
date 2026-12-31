@@ -52,7 +52,8 @@ import {
   setOwn,
 } from './items-panel.ts';
 import { updateCarried } from '../items/carry.ts';
-import { library, savedText } from '../shared/host.ts';
+import { joinCampaign } from '../shared/campaign.ts';
+import { beforeLeaving, library, savedText } from '../shared/host.ts';
 const $ = (i) => document.getElementById(i),
   E = (s) => String(s ?? '').replace(/[&<>"']/g, (x) => '&#' + x.charCodeAt() + ';');
 const STEPS = [
@@ -77,6 +78,8 @@ let c,
 let all = {},
   mine = [],
   tm = {};
+// Characters that were saved before. A new one goes into the campaign the page was opened from.
+const known = new Set();
 const norm = readCharacter;
 const note = (t) => ($('saved').textContent = t);
 async function store(id) {
@@ -85,18 +88,25 @@ async function store(id) {
     if (all[id]) await library.save('characters', all[id]);
     else await library.remove('characters', id);
     note(savedText());
+    if (all[id] && !known.has(id)) {
+      known.add(id);
+      const name = await joinCampaign('characters', id);
+      if (name) note(`Added to ${name}.`);
+    }
   } catch {
     note('Not saved: this browser is blocking storage. Download your character file instead.');
   }
 }
 // Write what is still waiting when the page is hidden or closed.
-const flush = () => {
-  for (const id in tm) {
-    clearTimeout(tm[id]);
-    store(id);
-  }
-};
+const flush = () =>
+  Promise.all(
+    Object.keys(tm).map((id) => {
+      clearTimeout(tm[id]);
+      return store(id);
+    }),
+  );
 addEventListener('pagehide', flush);
+beforeLeaving(flush);
 // The item designer may be open in another tab: pick up what it changed, so saving here doesn't undo it.
 document.addEventListener('visibilitychange', async () => {
   if (document.visibilityState != 'visible') return flush();
@@ -1482,7 +1492,10 @@ function sample() {
 }
 async function start() {
   try {
-    for (const x of await library.list('characters')) all[x.id] = x;
+    for (const x of await library.list('characters')) {
+      all[x.id] = x;
+      known.add(x.id);
+    }
     setOwn((mine = await library.list('items')));
   } catch {
     note('This browser is blocking storage, so nothing can be saved.');

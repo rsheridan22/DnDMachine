@@ -270,6 +270,30 @@ export interface Fight extends Entity {
   log: string[];
 }
 
+/** One part of the adventure: a place, a meeting, a fight. */
+export interface Scene {
+  id: string;
+  title: string;
+  notes: string;
+  done?: boolean;
+  encounterId?: string;
+  mapId?: string;
+}
+
+/** Everything for one adventure. It holds ids only, so a map or character can be in several campaigns. */
+export interface Campaign extends Entity {
+  characters: string[];
+  encounters: string[];
+  maps: string[];
+  /** Homebrew and SRD items. */
+  items: string[];
+  /** In the order they are played. */
+  scenes: Scene[];
+  /** What happened at the table, oldest first. `date` is YYYY-MM-DD or empty. */
+  sessions: { id: string; date: string; text: string }[];
+  notes: string;
+}
+
 // ---- characters ------------------------------------------------------------------------------------------
 
 /** A saved character: the choices made, never the numbers worked out from them. */

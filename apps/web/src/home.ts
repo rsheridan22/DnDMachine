@@ -7,6 +7,15 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 const className = (k: string) => (CL as Record<string, { n: string }>)[k]?.n ?? '';
 
 async function show(): Promise<void> {
+  const camps = (await library.list('campaigns')).sort((a, b) => a.name.localeCompare(b.name));
+  $('campaigns').innerHTML = `<div class="chips">${camps
+    .map((c) => {
+      const done = c.scenes.filter((s) => s.done).length;
+      return `<a class="btn" href="./campaigns/index.html?id=${esc(c.id)}"><b>${esc(c.name)}</b><small>${c.scenes.length ? `${done} of ${c.scenes.length} scenes played` : 'No scenes yet'}</small></a>`;
+    })
+    .join(
+      '',
+    )}<a class="btn" href="./campaigns/index.html"><b>New campaign</b><small>Party, maps, fights and notes together</small></a></div>`;
   const l = (await library.list('characters')).sort((a, b) => b.t - a.t);
   $('where').textContent = savedText() === 'Saved to your account' ? 'your account' : 'this browser only';
   $('list').innerHTML = `<div class="chips">${l

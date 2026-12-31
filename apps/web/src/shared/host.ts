@@ -45,10 +45,37 @@ const where = async () => {
   await link;
   return onAccount ? away : local;
 };
+const writing = new Set<Promise<unknown>>();
+const track = (p: Promise<void>): Promise<void> => {
+  const done = p.catch(() => {}).finally(() => writing.delete(done));
+  writing.add(done);
+  return p;
+};
 export const library = new Library({
   all: async (kind) => (await where()).all(kind),
-  put: async (kind, row) => (await where()).put(kind, row),
-  remove: async (kind, id) => (await where()).remove(kind, id),
+  put: (kind, row) => track(where().then((b) => b.put(kind, row))),
+  remove: (kind, id) => track(where().then((b) => b.remove(kind, id))),
+});
+
+const flushes: (() => unknown)[] = [];
+/** Something to finish before a link to another page is followed, such as a save that is waiting. */
+export const beforeLeaving = (finish: () => unknown): void => void flushes.push(finish);
+/** A page that closes takes unfinished saves with it, so links between the tools wait for them. */
+addEventListener('click', async (e) => {
+  const a = (e.target as Element | null)?.closest?.<HTMLAnchorElement>('a[href]');
+  if (!a || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+  if (a.target || a.origin !== location.origin || a.getAttribute('href')!.startsWith('#')) return;
+  e.preventDefault();
+  const finish = async () => {
+    // Twice: a first save may lead to another, such as adding a new map to its campaign.
+    for (let i = 0; i < 2; i++) {
+      await Promise.allSettled(flushes.map(async (f) => f()));
+      await Promise.all(writing);
+    }
+  };
+  // An account that doesn't answer must not hold the page.
+  await Promise.race([finish(), new Promise((ok) => setTimeout(ok, 4000))]);
+  location.href = a.href;
 });
 /** What to show after saving. */
 export const savedText = (): string => (onAccount ? 'Saved to your account' : 'Saved in this browser');

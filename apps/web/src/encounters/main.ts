@@ -2,7 +2,8 @@
 // and sim/, which know nothing about this page.
 import { newId, readEncounter, type Character, type Encounter, type Monster } from '@dnd/core';
 import { srdMonsters } from '@dnd/content/monsters';
-import { library, savedText } from '../shared/host.ts';
+import { campaign, changing, joinCampaign, withCampaign } from '../shared/campaign.ts';
+import { beforeLeaving, library, savedText } from '../shared/host.ts';
 import { esc } from '../shared/html.ts';
 import { editorHtml, newAttack, readForm } from './editor.ts';
 import { budget, difficulty } from './recommend/budget.ts';
@@ -97,6 +98,10 @@ const levelOf = (m: Member): number =>
 const levels = () => party.map(levelOf).filter((n) => n > 0);
 
 // ---- saving
+/** Encounters that were saved before. A new one goes into the campaign the page was opened from. */
+const known = new Set<string>();
+/** The characters of that campaign. */
+let group: string[] = [];
 let timer = 0;
 function changed(): void {
   enc.party = party.map((p, i) => (p.kind === 'saved' ? p.id : standInKey(p.cls, p.level, i)));
@@ -110,6 +115,10 @@ async function save(): Promise<void> {
   try {
     await library.save('encounters', enc);
     $('saved').textContent = savedText();
+    if (!known.has(enc.id)) {
+      known.add(enc.id);
+      void joinCampaign('encounters', enc.id).then((name) => name && say(`Added to ${name}.`));
+    }
     history.replaceState(null, '', `?id=${encodeURIComponent(enc.id)}`);
   } catch {
     $('saved').textContent = 'This browser is blocking storage, so nothing is saved.';
@@ -896,7 +905,7 @@ const clicks: Record<string, (b: HTMLElement, v: string) => void> = {
   'e-open': async (_, v) => {
     const e = (await library.list('encounters')).find((x) => x.id === v);
     $<HTMLDialogElement>('dlg').close();
-    if (e) (open(e), paintNotes());
+    if (e) (known.add(e.id), open(e), paintNotes());
   },
 };
 /** The wishes changed: an encounter filled by the prompt follows them. */
@@ -1065,7 +1074,10 @@ async function remove(): Promise<void> {
 }
 function startNew(): void {
   history.replaceState(null, '', location.pathname);
-  open({ ...fresh(), party: Array.from({ length: 4 }, (_, i) => standInKey('', 3, i)) });
+  open({
+    ...fresh(),
+    party: group.length ? group : Array.from({ length: 4 }, (_, i) => standInKey('', 3, i)),
+  });
   paintNotes();
 }
 $('b-open').onclick = () => void showList();
@@ -1076,7 +1088,8 @@ $('b-new').onclick = async () => {
 $('b-map').onclick = async () => {
   clearTimeout(timer);
   await save();
-  location.href = `../maps/index.html?encounter=${encodeURIComponent(enc.id)}`;
+  await changing();
+  location.href = withCampaign(`../maps/index.html?encounter=${encodeURIComponent(enc.id)}`);
 };
 $('b-rename').onclick = () =>
   dialog(
@@ -1099,12 +1112,16 @@ $('b-delete').onclick = () =>
     `<form id="f-delete"><h2 id="dlg-title">Delete “${esc(enc.name)}”?</h2><p>This can’t be undone.</p><div class="end"><button type="button" data-a="close">Keep it</button><button class="pri">Delete</button></div></form>`,
   );
 window.addEventListener('pagehide', () => void save());
+beforeLeaving(save);
 
 async function begin(): Promise<void> {
   let list: Encounter[] = [];
   try {
     saved = (await library.list('characters')).sort((a, b) => b.t - a.t);
     list = await library.list('encounters');
+    for (const e of list) known.add(e.id);
+    const ids = (await campaign)?.characters ?? [];
+    group = ids.filter((id) => saved.some((c) => c.id === id)).slice(0, MOST);
   } catch {
     say('This browser is blocking storage, so nothing can be saved.');
   }

@@ -3,6 +3,7 @@ import { srdItems } from '@dnd/content';
 import { describeEffect, findItem, readItem, sheetOf, type Character, type Item } from '@dnd/core';
 import { CL } from '@dnd/core/engine';
 import { download } from '../shared/download.ts';
+import { joinCampaign } from '../shared/campaign.ts';
 import { library, savedText } from '../shared/host.ts';
 import { esc, rulesHtml } from '../shared/html.ts';
 import { basesFor, basesInWords, fitBases, QUICK_WEAPONS } from './bases.ts';
@@ -449,9 +450,10 @@ async function save(): Promise<Item | null> {
   await load();
   history.replaceState(null, '', `${location.pathname}?id=${item.id}`);
   here = location.href;
+  const joined = fresh ? await joinCampaign('items', item.id) : '';
   const old = party.filter((c) => c.carried.some((x) => newerOf(x, [item]))).map(nameOf);
   toast(
-    `Saved.${old.length ? ` ${esc(old.join(', '))} still ${old.length > 1 ? 'have' : 'has'} the older version. Update it here, or on the Equipment step.` : ''}`,
+    `Saved.${joined ? ` Added to ${esc(joined)}.` : ''}${old.length ? ` ${esc(old.join(', '))} still ${old.length > 1 ? 'have' : 'has'} the older version. Update it here, or on the Equipment step.` : ''}`,
   );
   drawAround();
   return item;
