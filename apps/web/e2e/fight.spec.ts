@@ -83,6 +83,7 @@ test('a whole fight: initiative, turns, damage, conditions, reinforcements, undo
   await page.fill('#cond-n', '1');
   await page.click('#add-cond-');
   await expect(page.locator('#moved')).toHaveText('Moved 0 of 0 ft.');
+  await expect(page.locator('#saved')).toHaveText('Saved in this browser');
   await page.reload();
   await expect(page.locator('#order [aria-current]')).toContainText(`${full - 5}/${full}`);
   await expect(page.locator('#order [aria-current]')).toContainText('Restrained');

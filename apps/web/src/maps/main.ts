@@ -69,7 +69,7 @@ function saveNow(): Promise<void> {
   const mine = library.save('maps', studio?.map.id === map.id ? studio.named(map) : map);
   return (saving = Promise.all([saving, mine])
     .then(() => {
-      if (!waiting) $('saved').textContent = savedText();
+      if (!waiting && !unsaved) $('saved').textContent = savedText();
     })
     .catch(() => {
       $('saved').textContent = 'Not saved';
@@ -352,9 +352,19 @@ async function placeOnMap(id: string): Promise<void> {
 /** Earlier states of the fight, for its own Undo. The map has a separate one. */
 let pastFights: Fight[] = [];
 let savingFight: Promise<unknown> = Promise.resolve();
+let unsaved = 0;
 function keep(fight: Fight): void {
-  savingFight = Promise.all([savingFight, library.save('fights', fight)]).catch(() =>
-    note('The fight could not be saved. It goes on here, but is lost when the page closes.'),
+  unsaved++;
+  $('saved').textContent = 'Saving…';
+  savingFight = Promise.all([savingFight, library.save('fights', fight)]).then(
+    () => {
+      if (!--unsaved && !waiting) $('saved').textContent = savedText();
+    },
+    () => {
+      unsaved--;
+      $('saved').textContent = 'Not saved';
+      note('The fight could not be saved. It goes on here, but is lost when the page closes.');
+    },
   );
 }
 function setFight(fight: Fight, text = ''): void {
