@@ -1,4 +1,6 @@
 // Reads homebrew magic items. Anything malformed is dropped, never trusted, because files come from other people.
+import { describeEffect } from './effects.ts';
+import { GEAR } from './engine/tables.js';
 import { ABILITIES, type Effect, type Item, type Rarity } from './types.ts';
 
 const TYPES: Item['type'][] = [
@@ -18,6 +20,11 @@ const RARITIES: Rarity[] = ['Common', 'Uncommon', 'Rare', 'Very Rare', 'Legendar
 const text = (x: unknown, max: number) => String(x ?? '').slice(0, max);
 const num = (x: unknown, lo: number, hi: number) =>
   Number.isFinite(x) ? Math.min(hi, Math.max(lo, Math.trunc(x as number))) : null;
+/** Ordinary weapons and armour: the only things a magic item can be. */
+const FORGED = (n: string) =>
+  Object.hasOwn(GEAR, n) && ['Weapon', 'Armor'].includes((GEAR as Record<string, { c: string }>)[n]!.c);
+/** These are worked out before the armour is chosen, so a condition on armour can't be applied to them. */
+const NO_WHEN = ['pb', 'spellAttack', 'spellDc', 'attack', 'damage'];
 const DICE = /^\d{1,2}d\d{1,3}$/;
 const TARGET =
   /^(ac|saves|save:(str|dex|con|int|wis|cha)|checks|skill:[A-Z][A-Za-z ]{2,20}|initiative|hp|speed|spellAttack|spellDc|pb|attack|damage)$/;
@@ -29,13 +36,15 @@ export function readEffect(x: any): Effect | null {
     case 'bonus': {
       const value = x.value === 'level' ? 'level' : num(x.value, -100, 100);
       if (!value || !TARGET.test(x.to)) return null;
-      return {
+      const e: Effect = {
         kind: 'bonus',
         to: x.to,
         value,
         ...(['unarmored', 'no-shield', 'unarmored-no-shield'].includes(x.when) ? { when: x.when } : {}),
         ...(Array.isArray(x.weapons) ? { weapons: x.weapons.map((w: unknown) => text(w, 40)) } : {}),
       };
+      // Say it in words rather than count it at the wrong time.
+      return e.when && NO_WHEN.includes(e.to) ? { kind: 'text', text: describeEffect(e) } : e;
     }
     case 'scoreAtLeast': {
       const value = num(x.value, 1, 30);
@@ -130,6 +139,7 @@ export function readItem(input: unknown): Item {
     attunement: !!x.attunement,
     bases: list(x.bases)
       .map((b) => text(b, 60))
+      .filter(FORGED)
       .slice(0, 60),
     text: text(x.text, 20000),
     effects: list(x.effects)

@@ -242,6 +242,56 @@ test('bad homebrew is dropped, not trusted', () => {
   expect([i.source, i.id.startsWith('hb-')]).toEqual(['homebrew', true]);
   expect(i.effects).toEqual([{ kind: 'bonus', to: 'ac', value: 100 }]);
 });
+test('an ordinary item the rules do not know is dropped, not left to break the sheet', () => {
+  const item = readItem({
+    name: 'Odd',
+    type: 'Weapon',
+    bases: ['Laser Rifle', 'constructor', 'Rope', 'Longsword'],
+  });
+  expect(item.bases).toEqual(['Longsword']);
+  expect(sheetOf(fighter({ id: item.id, worn: true, attuned: false, item })).at.map((a) => a.n)).toContain(
+    'Odd',
+  );
+});
+const made = (type: string, effect: object, more: object = {}): CarriedItem => {
+  const item = readItem({ name: `Test ${type}`, type, effects: [effect], ...more });
+  return { id: item.id, worn: true, attuned: false, item };
+};
+test('a condition on armour holds for speed and saves too, and is shown in words where it cannot be counted', () => {
+  const fast = made('Ring', { kind: 'bonus', to: 'speed', value: 10, when: 'unarmored' });
+  expect(sheetOf(fighter(fast)).spd).toBe(30);
+  expect(sheetOf(Object.assign(fighter(fast), { armor: 'none' })).spd).toBe(40);
+  const dc = made('Ring', { kind: 'bonus', to: 'spellDc', value: 2, when: 'unarmored' });
+  expect(dc.item!.effects).toEqual([{ kind: 'text', text: '+2 to spell save DC while you wear no armour' }]);
+});
+test('a ring that adds to attack rolls helps every weapon and unarmed strikes', () => {
+  const hits = (c: Character) => sheetOf(c).at.map((a) => a.hit);
+  expect(hits(fighter(made('Ring', { kind: 'bonus', to: 'attack', value: 1 })))).toEqual(
+    hits(fighter()).map((n) => (n ?? 0) + 1),
+  );
+});
+test('the best magic armour is chosen whatever the order, also when its bonus is your level', () => {
+  const a = made(
+    'Armor',
+    { kind: 'bonus', to: 'ac', value: 'level' },
+    { name: 'A', bases: ['Leather Armor'] },
+  );
+  const b = made('Armor', { kind: 'bonus', to: 'ac', value: 1 }, { name: 'B', bases: ['Leather Armor'] });
+  expect([sheetOf(fighter(a, b)).ac, sheetOf(fighter(b, a)).ac]).toEqual([18, 18]);
+});
+test('weapon groups have a name', () => {
+  const all = readItem({
+    effects: [
+      {
+        kind: 'bonus',
+        to: 'attack',
+        value: 1,
+        weapons: srdItems.find((i) => i.id === 'srd-weapon-1')!.bases,
+      },
+    ],
+  });
+  expect(describeEffect(all.effects[0]!)).toBe('+1 to attack rolls with any weapon');
+});
 test('homebrew items work and travel inside the character', () => {
   const item = readItem({
     name: 'Moon Amulet',

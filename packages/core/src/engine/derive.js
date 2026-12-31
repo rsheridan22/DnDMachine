@@ -736,7 +736,12 @@ export function derive(c) {
   }
   // Magic armour in use goes before ordinary armour, best first.
   const own = (e) =>
-      e.live ? e.item.effects.reduce((a, x) => a + (x.kind == 'bonus' && x.to == 'ac' ? +x.value : 0), 0) : 0,
+      e.live
+        ? e.item.effects.reduce(
+            (a, x) => a + (x.kind == 'bonus' && x.to == 'ac' ? (x.value == 'level' ? L : x.value) : 0),
+            0,
+          )
+        : 0,
     plainAC = (n) => acOf(n) - best(n),
     worn = inv.filter((i) => i.mg?.entry.worn && GEAR[i.n].a).map((i) => i.mg),
     ma_ = worn
@@ -753,6 +758,7 @@ export function derive(c) {
   const wear = suit ? suit.base : c.armor == 'none' ? '' : c.armor || auto,
     A = GEAR[wear],
     sh = !!guard || (r.hasShield && c.shield != 2);
+  mx.now = { armor: !!A, shield: sh };
   r.wear = wear;
   r.sh = sh;
   r.warn = [];
@@ -790,7 +796,7 @@ export function derive(c) {
       how += guard ? ' + ' + guard.name : ' + shield';
     } else r.warn.push('Not trained with shields: no AC bonus.');
   }
-  const mac = mx.sum('ac', { armor: !!A, shield: sh });
+  const mac = mx.sum('ac');
   if (mac) {
     ac += mac;
     how += ' ' + sg(mac) + ' from magic items';

@@ -126,6 +126,31 @@ describe('tokens', () => {
   });
 });
 
+it('players see nothing of a room behind a secret door until the door is found', () => {
+  // A hall, a secret door, a vault with its own door to a cell, and a hut elsewhere that nothing leads to.
+  let hall = M.room(blank(), { x: 0, y: 0, w: 4, h: 4 }, 'stone');
+  hall = M.room(hall, { x: 0, y: 6, w: 2, h: 2 }, 'wood');
+  let full = M.room(hall, { x: 4, y: 1, w: 2, h: 2 }, 'stone');
+  full = M.room(full, { x: 6, y: 1, w: 1, h: 2 }, 'stone');
+  const door = (kind: 'secret' | 'closed'): GameMap => ({
+    ...full,
+    walls: setLine(setLine(full.walls, w(4, 1, 4, 2), kind), w(6, 1, 6, 2), 'closed'),
+    labels: [{ x: 5, y: 2, text: 'Vault' }],
+    tokens: [{ id: 'm', x: 5, y: 1, size: 1, label: 'Mummy', ref: { type: 'monster', id: 'y' } }],
+  });
+  const seen = M.playerMap(door('secret'), true);
+  expect(seen.terrain).toEqual(hall.terrain);
+  expect(seen.walls).toEqual(hall.walls);
+  expect([seen.labels, seen.tokens]).toEqual([[], []]);
+  expect(M.playerMap(door('closed'), true)).toEqual(door('closed'));
+  // The party starts inside: then the vault is what they know.
+  const within = door('secret');
+  within.tokens.push({ id: 'h', x: 4, y: 1, size: 1, label: 'Hero', ref: { type: 'character', id: 'x' } });
+  const other = M.playerMap(within, true);
+  expect(M.groundOf(other.terrain[full.width + 5]!)).toBe('stone');
+  expect(M.groundOf(other.terrain[0]!)).toBe('');
+});
+
 it('the players’ map is the same as if the secret door were wall', () => {
   const plain = M.room(blank(), { x: 2, y: 2, w: 3, h: 3 }, 'stone');
   const secret: GameMap = {

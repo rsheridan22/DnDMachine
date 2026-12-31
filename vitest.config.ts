@@ -1,4 +1,4 @@
 import { defineConfig } from 'vitest/config';
 export default defineConfig({
-  test: { include: ['packages/*/test/**/*.test.{ts,js}', 'apps/web/test/**/*.test.ts'] },
+  test: { include: ['packages/*/test/**/*.test.{ts,js}', 'apps/*/{src,test}/**/*.test.ts'] },
 });

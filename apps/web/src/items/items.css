@@ -1,0 +1,244 @@
+/* The item designer. Base styles come from ../characters/builder.css. */
+.who {
+  padding-block: 18px 22px;
+}
+.who h1 {
+  font-size: clamp(32px, 6vw, 52px);
+  overflow-wrap: anywhere;
+}
+.who h1:focus {
+  outline: none;
+}
+.who #line {
+  margin-bottom: 0;
+}
+.bar .lnk {
+  padding: 9px 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  align-items: end;
+  margin-bottom: 20px;
+}
+.top .pri {
+  font-size: 18px;
+  padding-inline: 22px;
+}
+.filebtn {
+  flex: 0 1 340px;
+}
+.filters .find {
+  flex: 2 1 260px;
+}
+.own {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  gap: 0 32px;
+}
+.own .mi p {
+  margin-bottom: 4px;
+  overflow-wrap: anywhere;
+}
+.short {
+  color: var(--dim);
+  line-height: 1.35;
+}
+.cards.free {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 235px), 1fr));
+}
+.cards.free button {
+  padding: 9px 12px;
+}
+.cards.free b {
+  font-size: 17px;
+}
+
+/* form on the left, preview on the right */
+.desk {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px 48px;
+}
+.first {
+  border-top: 0;
+  margin-top: 0;
+  padding-top: 4px;
+}
+form .row {
+  margin-top: 14px;
+}
+.tick {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-weight: 400;
+  min-height: 44px;
+}
+.tick input {
+  flex: none;
+  margin: 0;
+}
+.first > .tick {
+  margin-top: 8px;
+}
+.picker {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.picker legend {
+  font-weight: 700;
+  padding: 0;
+  margin-bottom: 6px;
+}
+.picker .cnt {
+  margin-left: 8px;
+}
+.ticks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 0 12px;
+}
+.fx {
+  border: 1.5px solid var(--line);
+  border-radius: 8px;
+  padding: 6px 14px 12px;
+  margin-top: 12px;
+}
+.fxh {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+.fxh h4 {
+  margin: 0;
+  font-size: 19px;
+}
+.fxh button {
+  border-color: transparent;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  font-weight: 500;
+  padding-inline: 4px;
+}
+.fxf {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: end;
+}
+.fxf > label {
+  flex: 1 1 170px;
+}
+.fxf > .num {
+  flex: 1 1 110px;
+}
+.fxf > .wide {
+  flex: 1 1 100%;
+}
+.fxf > .picker {
+  flex: 1 1 100%;
+}
+.says {
+  margin: 12px 0 0;
+  overflow-wrap: anywhere;
+}
+.todo {
+  font-weight: 700;
+}
+.todo::before {
+  content: '→ ';
+}
+.hint {
+  color: var(--dim);
+}
+.add {
+  margin-top: 16px;
+}
+.add summary {
+  font-size: 18px;
+}
+.add h4:first-of-type {
+  margin-top: 4px;
+}
+#state {
+  align-self: center;
+}
+#problem {
+  margin-top: 4px;
+}
+aside .diff,
+aside .power {
+  list-style: none;
+  padding: 0;
+  margin: 14px 0;
+}
+.diff li,
+.power li {
+  border-bottom: 1px solid var(--line);
+  padding: 8px 0;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.diff .was {
+  color: var(--dim);
+}
+.up {
+  color: light-dark(#1c6b3a, #7fd6a0);
+}
+.down {
+  color: light-dark(#a3281f, #ff9d92);
+}
+.power b:first-child {
+  display: inline-block;
+  font-size: 14px;
+  line-height: 1.3;
+  padding: 1px 8px;
+  margin-right: 4px;
+  border-radius: 5px;
+  background: var(--soft);
+}
+.power .high b:first-child {
+  background: var(--gold);
+  color: #1d1720;
+}
+aside .small {
+  font-size: 15px;
+  margin-top: 12px;
+}
+aside details ul {
+  margin: 0;
+  padding-left: 18px;
+}
+aside .acts {
+  margin-top: 14px;
+}
+aside .acts button {
+  overflow-wrap: anywhere;
+}
+#roll a {
+  color: inherit;
+  font-weight: 700;
+}
+@media (max-width: 999px) {
+  aside .first {
+    border-top: 2px solid var(--ink);
+    padding-top: 14px;
+    margin-top: 12px;
+  }
+}
+@media (min-width: 1000px) {
+  .desk {
+    grid-template-columns: minmax(0, 1fr) 400px;
+  }
+  aside {
+    border-left: 1px solid var(--line);
+    padding-left: 32px;
+  }
+}

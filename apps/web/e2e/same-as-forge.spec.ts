@@ -4,11 +4,13 @@ import { characters, expect, FILES, fixture, importInto, openNamed, step, STEPS,
 
 const forge = new URL('../../../character-forge/index.html', import.meta.url).href;
 // The parts that are meant to differ: the magic item panel, a sentence on Wild Shape, and the download buttons, which
-// the old page hid outside claude.ai.
+// the old page hid outside claude.ai. On the Story step, entries from other books can now be edited and have one more box.
 const same = (s: string) =>
   s
     .replace(/Magic items\s+(\d+ carried|Attuned)[\s\S]*?(?=\n(Back|Next))/i, '')
     .replace('The form’s numbers here leave magic items out: your DM decides which still work. ', '')
+    .replace(/(What it does)\s+Where it is from \(optional\)(?=\s+Add)/, '$1')
+    .replace(/\sEdit(?=\s+Remove\b)/g, '')
     .replace(/Download (printable sheet|character file)\s*/g, '')
     .replace(/\s+/g, ' ');
 

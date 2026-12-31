@@ -367,7 +367,7 @@ const TABS: [Tab, string][] = [
 ];
 export function side(s: Studio, p: Panel): string {
   if (s.players)
-    return `<div id="panel"><h3>Players’ view</h3><p>Secret doors look like wall and secret labels are hidden. Nothing can be changed here, so this view is safe to share.</p>${check('monsters', 'Show monsters and markers to players', s.showMonsters, 'data-i="monsters"')}${check('grid', 'Show the grid', s.grid, 'data-i="grid"')}<div class="chips">${button('png', '', 'Save PNG', null, p.busy ? 'disabled' : '')}</div><p role="status" id="busy">${esc(p.busy)}</p>${s.tool === 'area' ? draw(s) : ''}</div>`;
+    return `<div id="panel"><h3>Players’ view</h3><p>Secret doors look like wall and secret labels are hidden. Rooms that can only be reached through a secret door are left out, going by where the characters stand. When players find a door, change it to an ordinary one. Nothing can be changed here, so this view is safe to share.</p>${check('monsters', 'Show monsters and markers to players', s.showMonsters, 'data-i="monsters"')}${check('grid', 'Show the grid', s.grid, 'data-i="grid"')}<div class="chips">${button('png', '', 'Save PNG', null, p.busy ? 'disabled' : '')}</div><p role="status" id="busy">${esc(p.busy)}</p>${s.tool === 'area' ? draw(s) : ''}</div>`;
   const body = { draw, people, encounter: encounterTab, map: mapTab, export: exportTab }[p.tab](s, p);
   return `${picked(s)}<div role="tablist" id="tabs" aria-label="Settings">${TABS.map(
     ([k, n]) =>

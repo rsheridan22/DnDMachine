@@ -281,10 +281,79 @@ export function nextLabel(tokens: MapToken[], name: string): string {
 // ---- the players' view ------------------------------------------------------------------------------------
 
 /**
- * The map as players may see it. Secret doors become plain wall and are joined to the wall beside them, so nothing
- * in the drawing gives them away. Locked doors look like closed ones.
+ * Take out the rooms and corridors that can only be reached through a secret door, because seeing them would give the
+ * door away. What players know starts where the characters stand, or else at the stairs up, or else in the largest part.
+ * Parts that no door leads to stay, since nothing about them is secret.
  */
-export function playerMap(map: GameMap, showMonsters: boolean): GameMap {
+function withoutSecretParts(map: GameMap): GameMap {
+  const { width, height } = map;
+  if (!map.walls.some((w) => w.door === 'secret')) return map;
+  const floor = map.terrain.map((t) => !['', 'rock'].includes(groundOf(t)));
+  const flood = (walls: Wall[], from: number[]): Set<number> => {
+    const edges = edgesOf({ width, height, walls });
+    const seen = new Set(from);
+    for (const i of seen) for (const n of steps(edges, width, height, i, true)) if (floor[n]) seen.add(n);
+    return seen;
+  };
+  const known = map.walls.map((w) => (w.door === 'secret' ? { ...w, door: undefined } : w));
+  let start = map.tokens
+    .filter((t) => t.ref?.type === 'character')
+    .map((t) => Math.floor(t.y) * width + Math.floor(t.x))
+    .filter((i) => floor[i]);
+  if (!start.length)
+    start = floor.flatMap((f, i) => (f && readSquare(map.terrain[i]!).prop === 'stairs-up' ? [i] : []));
+  if (!start.length) {
+    const seen = new Set<number>();
+    let most = 0;
+    for (const [i, f] of floor.entries()) {
+      if (!f || seen.has(i)) continue;
+      const part = flood(known, [i]);
+      for (const n of part) seen.add(n);
+      if (part.size > most) [most, start] = [part.size, [i]];
+    }
+  }
+  const shown = flood(known, start);
+  const hidden = new Set([...flood(map.walls, start)].filter((i) => !shown.has(i)));
+  if (!hidden.size) return map;
+
+  // Make them look like whatever fills the space between the rooms.
+  const count = (g: string) => map.terrain.filter((t) => groundOf(t) === g).length;
+  const filler = count('') > count('rock') ? '' : 'rock';
+  const at = (x: number, y: number) => (x < 0 || y < 0 || x >= width || y >= height ? -1 : y * width + x);
+  const inside = (x: number, y: number) => hidden.has(at(Math.floor(x), Math.floor(y)));
+  /** A side goes when it borders a hidden square and nothing that is still shown. */
+  const keep = (a: number, b: number) =>
+    !(hidden.has(a) || hidden.has(b)) || [a, b].some((i) => floor[i] && !hidden.has(i));
+  const walls = map.walls.flatMap((w): Wall[] => {
+    const level = w.y1 === w.y2;
+    if (!level && w.x1 !== w.x2) return inside((w.x1 + w.x2) / 2, (w.y1 + w.y2) / 2) ? [] : [w];
+    const [from, to] = level ? [w.x1, w.x2].sort((a, b) => a - b) : [w.y1, w.y2].sort((a, b) => a - b);
+    const out: Wall[] = [];
+    for (let i = Math.floor(from!); i < to!; i++) {
+      const [a, b] = [Math.max(from!, i), Math.min(to!, i + 1)];
+      const sides = level
+        ? [at(i, Math.ceil(w.y1) - 1), at(i, Math.floor(w.y1))]
+        : [at(Math.ceil(w.x1) - 1, i), at(Math.floor(w.x1), i)];
+      if (keep(sides[0]!, sides[1]!)) out.push(level ? { ...w, x1: a, x2: b } : { ...w, y1: a, y2: b });
+    }
+    // Leave a wall or door whole when nothing was taken from it.
+    return out.length === Math.ceil(to!) - Math.floor(from!) ? [w] : out;
+  });
+  return {
+    ...map,
+    terrain: map.terrain.map((t, i) => (hidden.has(i) ? filler : t)),
+    walls,
+    labels: map.labels.filter((l) => !inside(l.x, l.y)),
+    tokens: map.tokens.filter((t) => !inside(t.x, t.y)),
+  };
+}
+
+/**
+ * The map as players may see it. Secret doors become plain wall and are joined to the wall beside them, so nothing
+ * in the drawing gives them away, and what lies only behind them is left out. Locked doors look like closed ones.
+ */
+export function playerMap(all: GameMap, showMonsters: boolean): GameMap {
+  const map = withoutSecretParts(all);
   return {
     ...map,
     walls: mergeWalls(

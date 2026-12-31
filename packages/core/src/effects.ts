@@ -1,5 +1,6 @@
 // Turns the magic items a character carries into numbers. The rules engine asks this module; nothing else adds effects.
 import { srdItems } from '@dnd/content';
+import { GEAR } from './engine/tables.js';
 import type { BonusTarget, CarriedItem, Effect, Item, MagicSummary, When } from './types.ts';
 
 const byId = new Map(srdItems.map((i) => [i.id, i]));
@@ -39,6 +40,17 @@ const WHEN: Record<When, string> = {
   'no-shield': ' while you use no shield',
   'unarmored-no-shield': ' while you wear no armour and use no shield',
 };
+const WEAPONS = Object.values(GEAR as Record<string, { n: string; c: string; r?: number }>).filter(
+  (g) => g.c === 'Weapon',
+);
+const GROUPS: [string, string[]][] = [
+  ['any weapon', WEAPONS.map((g) => g.n)],
+  ['any melee weapon', WEAPONS.filter((g) => !g.r).map((g) => g.n)],
+  ['any ranged weapon', WEAPONS.filter((g) => g.r).map((g) => g.n)],
+];
+const weaponsInWords = (names: string[]) =>
+  GROUPS.find(([, all]) => all.length === new Set(names).size && all.every((n) => names.includes(n)))?.[0] ??
+  names.join(' or ').toLowerCase();
 const signed = (n: number) => (n < 0 ? '−' : '+') + Math.abs(n);
 
 /** One effect in words, for the sheet and the item editor. */
@@ -50,7 +62,7 @@ export function describeEffect(e: Effect): string {
         : e.to.startsWith('skill:')
           ? e.to.slice(6)
           : TO[e.to];
-      return `${e.value === 'level' ? '+1 for each level' : signed(e.value)} to ${to}${e.weapons ? ` with ${e.weapons.join(' or ').toLowerCase()}` : ''}${e.when ? WHEN[e.when] : ''}`;
+      return `${e.value === 'level' ? '+1 for each level' : signed(e.value)} to ${to}${e.weapons ? ` with ${weaponsInWords(e.weapons)}` : ''}${e.when ? WHEN[e.when] : ''}`;
     }
     case 'scoreAtLeast':
       return `${FULL[e.ability]} becomes ${e.value}, unless yours is higher`;
@@ -102,6 +114,8 @@ export class ActiveEffects {
   items: ActiveItem[] = [];
   idle: MagicSummary['idle'] = [];
   attuned = 0;
+  /** What is worn. The engine sets it once it has chosen the armour, before it asks for any bonus that can have a `when`. */
+  now = { armor: false, shield: false };
 
   constructor(
     carried: CarriedItem[],
@@ -148,7 +162,8 @@ export class ActiveEffects {
   private worth = (v: number | 'level') => (v === 'level' ? this.level : v);
 
   /** The total bonus to one thing. Attack and damage bonuses of a weapon itself are left out: see `weapon`. */
-  sum(to: BonusTarget, now: { armor?: boolean; shield?: boolean } = {}): number {
+  sum(to: BonusTarget): number {
+    const { now } = this;
     let n = 0;
     for (const e of this.of('bonus')) {
       if (e.to !== to || e.weapons) continue;
@@ -158,12 +173,15 @@ export class ActiveEffects {
     }
     return n;
   }
-  /** Attack or damage bonus for one weapon: its own, plus items such as Bracers of Archery that name it. */
+  /**
+   * Attack or damage bonus for one weapon: its own, plus items such as Bracers of Archery that name it, plus items that
+   * are no weapon themselves and name none, which help every attack.
+   */
   weapon(to: 'attack' | 'damage', base: string, own?: ActiveItem): number {
     let n = 0;
     for (const { e, from } of this.all()) {
       if (e.kind !== 'bonus' || e.to !== to) continue;
-      if (e.weapons ? e.weapons.includes(base) : from === own) n += this.worth(e.value);
+      if (e.weapons ? e.weapons.includes(base) : from === own || !from.base) n += this.worth(e.value);
     }
     return n;
   }
