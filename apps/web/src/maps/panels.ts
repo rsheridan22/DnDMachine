@@ -270,11 +270,27 @@ function draw(s: Studio, p: Panel): string {
         .join(
           '',
         )}</div>${s.area ? `<div class="caught" id="caught"><p><b>${esc(s.area.text)}</b></p><p>In it: ${esc(s.area.hit.map((t) => t.label || 'a token').join(', ')) || 'nobody'}</p></div>${s.players ? '' : areaDamage(s, p.hit)}` : ''}<p class="dim small">${GRID_RULE}</p>`;
+    case 'fog':
+      return title + fogPanel(s);
     case 'token':
       return `${title}${button('tab', 'people', 'Choose who')}`;
     default:
       return `${title}<p class="dim">Ctrl+Z undoes and Ctrl+Shift+Z repeats. Every tool has a letter, shown on its button.</p>`;
   }
+}
+
+function fogPanel(s: Studio): string {
+  const { fog } = s.map;
+  if (!fog)
+    return `<p>With fog of war, the party sees only what it has discovered. You keep seeing the whole map, with the covered part shaded.</p>${button('fog', 'on', 'Turn the fog on', null, 'class="pri"')}<p class="dim small">Everything is covered at first, except what the characters on the map see.</p>`;
+  return `<div class="chips">${button('fog-do', 'uncover', 'Uncover', !s.covering)}${button('fog-do', 'cover', 'Cover', s.covering)}</div><label>Characters uncover, as they move<select id="fog-sight" data-i="fog-sight">${option('line', 'All they have in line of sight', fog.sight === 'line')}${[
+    ...new Set([30, 60, 120, ...(typeof fog.sight === 'number' ? [fog.sight] : [])]),
+  ]
+    .sort((a, b) => a - b)
+    .map((n) => option(String(n), `What is within ${n} ft.`, fog.sight === n))
+    .join(
+      '',
+    )}${option('hand', 'Nothing: I do it by hand', fog.sight === 'hand')}</select></label><p class="dim small">Walls, shut doors and solid rock block their sight. Undo takes back a move together with what it uncovered.</p><div class="chips">${button('fog', 'all', 'Uncover everything')}${button('fog', 'on', 'Cover everything')}${button('fog', 'off', 'Turn the fog off')}</div><p class="dim small">“Cover everything” leaves what the characters see now.</p>`;
 }
 
 function people(s: Studio, p: Panel): string {
@@ -382,7 +398,7 @@ const TABS: [Tab, string][] = [
 ];
 export function side(s: Studio, p: Panel): string {
   if (s.players)
-    return `<div id="panel"><h3>Players’ view</h3><p>Secret doors look like wall and secret labels are hidden. Rooms that can only be reached through a secret door are left out, going by where the characters stand. When players find a door, change it to an ordinary one. Nothing can be changed here, so this view is safe to share.</p>${check('monsters', 'Show monsters and markers to players', s.showMonsters, 'data-i="monsters"')}${check('grid', 'Show the grid', s.grid, 'data-i="grid"')}<div class="chips">${button('png', '', 'Save PNG', null, p.busy ? 'disabled' : '')}</div><p role="status" id="busy">${esc(p.busy)}</p>${s.tool === 'area' ? draw(s, p) : ''}</div>`;
+    return `<div id="panel"><h3>Players’ view</h3><p>Secret doors look like wall and secret labels are hidden. Rooms that can only be reached through a secret door are left out, going by where the characters stand, and so is everything under the fog of war. When players find a door, change it to an ordinary one. Nothing can be changed here, so this view is safe to share.</p>${check('monsters', 'Show monsters and markers to players', s.showMonsters, 'data-i="monsters"')}${check('grid', 'Show the grid', s.grid, 'data-i="grid"')}<div class="chips">${button('png', '', 'Save PNG', null, p.busy ? 'disabled' : '')}</div><p role="status" id="busy">${esc(p.busy)}</p>${s.tool === 'area' ? draw(s, p) : ''}</div>`;
   const body = { draw, people, encounter: encounterTab, map: mapTab, export: exportTab }[p.tab](s, p);
   return `${picked(s, p)}<div role="tablist" id="tabs" aria-label="Settings">${TABS.map(([k, name]) => {
     const n = k === 'encounter' && s.fight ? 'Fight' : name;

@@ -24,8 +24,14 @@ export const fileName = (name: string): string =>
     .toLowerCase()
     .slice(0, 60) || 'map';
 
-export async function savePng(map: GameMap, px: number, grid: boolean, name: string): Promise<void> {
-  const c = await picture(map, { x: 0, y: 0, w: map.width, h: map.height }, px, grid);
+export async function savePng(
+  map: GameMap,
+  px: number,
+  grid: boolean,
+  name: string,
+  fog = '',
+): Promise<void> {
+  const c = await picture(map, { x: 0, y: 0, w: map.width, h: map.height }, px, grid, 0, fog);
   forget(px);
   await saveFile(name, await blobOf(c, 'image/png'));
 }
@@ -62,6 +68,7 @@ export async function printMap(
   grid: boolean,
   title: string,
   progress: (done: number) => void,
+  fog = '',
 ): Promise<void> {
   const holder = document.querySelector<HTMLElement>('#print')!;
   const urls: string[] = [];
@@ -80,7 +87,7 @@ export async function printMap(
   holder.replaceChildren();
   try {
     for (const [i, s] of l.sheets.entries()) {
-      const c = await picture(map, s, INK, grid);
+      const c = await picture(map, s, INK, grid, 0, fog);
       const blob = await blobOf(c, 'image/jpeg', 0.92);
       const url = inArtifact ? await dataUrl(blob) : URL.createObjectURL(blob);
       urls.push(url);

@@ -277,6 +277,11 @@ export interface GameMap extends Entity {
   walls: { x1: number; y1: number; x2: number; y2: number; door?: 'open' | 'closed' | 'locked' | 'secret' }[];
   labels: { x: number; y: number; text: string; secret?: boolean }[];
   tokens: MapToken[];
+  /**
+   * Fog of war, when it is used. `seen` has four squares in each hexadecimal digit, 1 for what the party discovered.
+   * `sight` is how far characters uncover it as they move: anything in line, a number of feet, or only by hand.
+   */
+  fog?: { seen: string; sight: 'line' | 'hand' | number };
 }
 
 /** One creature in a fight. `id` is its token on the map, so that moving and renaming stay the map's business. */

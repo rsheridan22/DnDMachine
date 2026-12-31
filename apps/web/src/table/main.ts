@@ -1,6 +1,8 @@
 // The party screen: it draws what the DM's map sends, and has nothing to press. See shared/screen.ts for what that is.
 import { readMap, type GameMap } from '@dnd/core';
 import { drawTop } from '../maps/draw.ts';
+import { seenBox } from '../maps/fog.ts';
+import { DARK, drawFog } from '../maps/fog-draw.ts';
 import { drawMarks } from '../maps/marks.ts';
 import { Stage } from '../maps/stage.ts';
 import { screen } from '../shared/host.ts';
@@ -18,6 +20,7 @@ const stage = new Stage(
   { press: () => false, drag() {}, release() {}, cancel() {}, hover() {} },
   (ctx, { scale }) => {
     if (!map || !now) return;
+    drawFog(ctx, map, scale, DARK);
     // Names stay readable from across the room.
     drawTop(ctx, map, scale, 16);
     drawMarks(ctx, map.tokens, scale, now.marks, now.fight?.turn);
@@ -56,7 +59,7 @@ function show(sent?: SentMap, next?: SentNow): void {
   $('curtain').firstElementChild!.textContent = now.words;
   const tokens = readMap({ ...kept.map, terrain: [], walls: [], labels: [], tokens: now.tokens }).tokens;
   map = { ...kept.map, tokens };
-  stage.only = now.area ?? { x: 0, y: 0, w: map.width, h: map.height };
+  stage.only = (now.area === 'seen' ? seenBox(map) : now.area) ?? { x: 0, y: 0, w: map.width, h: map.height };
   stage.setMap(map, now.grid);
   stage.fit();
   document

@@ -12,6 +12,7 @@ export type ToolId =
   | 'label'
   | 'token'
   | 'erase'
+  | 'fog'
   | 'measure'
   | 'area';
 export interface Tool {
@@ -121,6 +122,14 @@ export const TOOLS: Tool[] = [
     at: 'half',
     icon: '<path d="M13 5l7 7-7 7H8l-4-4zM9 9l7 7M4 21h16"/>',
     help: 'Press or drag. What you press first (token, label, door, wall, object or ground) is what gets erased. A door becomes wall.',
+  },
+  {
+    id: 'fog',
+    name: 'Fog',
+    key: 'G',
+    drags: true,
+    icon: '<path d="M7 17a4 4 0 01-.5-8 5.500 5.500 0 0110.700-1A4.500 4.500 0 0117 17z" fill="currentColor" fill-opacity=".35"/><path d="M5 21h14"/>',
+    help: 'Press a room to uncover it for the party, or drag a rectangle.',
   },
   {
     id: 'measure',

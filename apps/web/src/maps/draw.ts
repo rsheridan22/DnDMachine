@@ -1,6 +1,7 @@
 // Draws a map: ground, walls and objects in `drawGround`, tokens and labels in `drawTop`. The screen, the exported
 // image, the thumbnails and the printout all use these two functions, so they always look the same.
 import type { GameMap, MapToken } from '@dnd/core';
+import { drawFog } from './fog-draw.ts';
 import { readSquare } from './model.ts';
 import { drawProp } from './props.ts';
 import { hash, noise } from './random.ts';
@@ -534,13 +535,14 @@ export function drawTop(ctx: Ctx, map: GameMap, px: number, small: number, chose
   map.labels.forEach((l, i) => drawLabel(ctx, l, px, small, i === chosen.label));
 }
 
-/** Draw part of a map on a new canvas. Works in pieces, so that the page stays responsive on large maps. */
+/** Draw part of a map on a new canvas, with its fog when that gets a colour. Works in pieces, so that the page stays responsive on large maps. */
 export async function picture(
   map: GameMap,
   a: Area,
   px: number,
   grid: boolean,
   small = 0,
+  fog = '',
 ): Promise<HTMLCanvasElement> {
   const [out, ctx] = canvas(a.w * px, a.h * px);
   const scene = sceneOf(map);
@@ -558,6 +560,7 @@ export async function picture(
       }
     }
   ctx.translate(-a.x * px, -a.y * px);
+  if (fog) drawFog(ctx, map, px, fog);
   drawTop(ctx, map, px, small);
   return out;
 }

@@ -56,7 +56,7 @@ Order if they can't all run at once: encounters, items, maps.
 
 - Simulated win rates are estimates. There are no positions, and most control and support spells are left out. Spellcasting monsters are too weak, because the data has no spell lists for them. Legendary actions are assumed to be 3 each round.
 - The encounter description is read with a fixed word list, not by an AI.
-- Maps have no fog of war, and spell areas ignore height.
+- Spell areas ignore height.
 
 ## Phase 3: joining up
 
@@ -76,9 +76,15 @@ Done: homebrew subclasses, feats and spells (`apps/web/homebrew`). They use the 
 
 Done: the party screen (`apps/web/table`). The map page sends it only what players may see (`src/maps/party.ts`, `src/shared/screen.ts`). In the artifact it follows through the account's database, so it works on another device. In a browser on its own it works between windows of that browser.
 
+Done: fog of war (`src/maps/fog.ts`). It is saved with the map. Characters uncover it as they walk and when doors open, and the DM uncovers or covers rooms by hand. What is covered is taken out of the players' map before it is sent.
+
+### Known limits of the fog
+
+- It has two states. A discovered room stays lit when the party leaves, and monsters in it stay visible.
+- How far characters see is one setting for all, not each one's darkvision or light.
+
 ### Known limits of the party screen
 
-- There is no fog of war. Players see the whole map except secret parts, or the part the DM chooses.
 - Areas and measurements that the DM draws are not shown.
 - Another device needs the artifact and the same account. The version that runs from this repository has no server.
 
