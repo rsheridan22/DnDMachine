@@ -837,18 +837,28 @@ footer a {
   display: block;
   opacity: 0.75;
 }
+.chips + h2,
+#list + h2 {
+  margin-top: 28px;
+}
+.hero.plain {
+  display: block;
+}
+.lvl > :first-child {
+  flex: none;
+}
 /* The menu at the top of every page. */
 :root {
   --menu: 44px;
 }
-#tools {
+#main-menu {
   display: flex;
   height: var(--menu);
   overflow-x: auto;
   background: #1c1a22;
   padding-inline: max(4px, calc((100vw - 1176px) / 2 - 14px));
 }
-#tools a {
+#main-menu a {
   flex: none;
   display: flex;
   align-items: center;
@@ -857,19 +867,19 @@ footer a {
   font-weight: 700;
   text-decoration: none;
 }
-#tools a:hover {
+#main-menu a:hover {
   text-decoration: underline;
 }
-#tools a[aria-current] {
+#main-menu a[aria-current] {
   background: #f2c230;
   color: #1c1a22;
 }
-#tools a:focus-visible {
+#main-menu a:focus-visible {
   outline: 2px solid #fff;
   outline-offset: -4px;
 }
 @media print {
-  #tools {
+  #main-menu {
     display: none;
   }
 }

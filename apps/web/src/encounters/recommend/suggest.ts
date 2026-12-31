@@ -148,6 +148,11 @@ export function suggestGroups(all: Monster[], ask: Ask, want = 4): Group[] {
   const shapes: Exclude<Shape, 'any'>[] =
     !ask.shape || ask.shape === 'any' ? ['boss', 'squad', 'squad', 'boss', 'solo', 'horde'] : [ask.shape];
   const soloTop = topCr(ask.levels, true);
+  // Anyone who could lead: the theme, its neighbours, and creatures of the same kind as the ones named.
+  const kinds = new Set(must.flatMap((x) => x.options.map((m) => m.type)));
+  const leaders = [
+    ...new Set([...pool, ...guests, ...allowed.filter((m) => kinds.has(m.type) && usual(m, ask))]),
+  ].filter((m) => m.cr <= soloTop);
   const crewTop = topCr(ask.levels, false);
 
   for (let i = 0; i < 700; i++) {
@@ -196,21 +201,25 @@ export function suggestGroups(all: Monster[], ask: Ask, want = 4): Group[] {
     if (shape === 'solo') {
       if (!lead) add(pick(pool.filter((m) => m.cr <= soloTop && m.xp >= Math.max(floor, top * 0.6))), 1);
     } else if (shape === 'boss') {
-      if (!lead)
-        add(
-          friend(
-            [...pool, ...guests].filter((m) => m.cr <= soloTop && m.xp >= top * 0.35 && m.xp <= top * 0.8),
-          ),
-          1,
-        );
+      // A monster named in the wishes leads only if it is strong enough. Otherwise it is one of the minions.
+      const strong = (m: Monster) => m.xp >= top * 0.25;
+      const named = picks.filter((p) => !strong(p.monster)).map((p) => p.monster);
+      if (!picks.some((p) => strong(p.monster))) {
+        const weakest = Math.max(0, ...named.map((m) => m.xp)) * 3;
+        const heads = leaders.filter((m) => m.xp > weakest && m.xp <= left);
+        const right = heads.filter((m) => m.xp >= top * 0.35 && m.xp <= top * 0.8);
+        // Nothing of the right size: take one of the strongest there are.
+        add(friend(right.length ? right : heads.sort((a, b) => b.xp - a.xp).slice(0, 4)), 1);
+      }
       if (!picks.length) continue;
-      const boss = picks[0]!.monster;
-      const crew = other(wide).filter(
-        (m) => m.xp <= Math.max(25, boss.xp / 3) && m.xp <= left && m.cr <= crewTop,
-      );
+      const boss = picks.reduce((a, p) => (p.monster.xp > a.xp ? p.monster : a), picks[0]!.monster);
+      const small = (m: Monster) =>
+        m !== boss && m.xp <= Math.max(25, boss.xp / 3) && m.xp <= left && m.cr <= crewTop;
+      const minions = named.filter(small);
+      const crew = minions.length ? minions : other(wide).filter(small);
       const first = friend(crew);
       if (first) add(first, Math.max(1, Math.round((left / first.xp) * (random() < 0.4 ? 0.5 : 1))));
-      const second = friend(other(crew).filter((m) => m.xp <= left));
+      const second = friend(other(wide).filter(small));
       if (second && random() < 0.6) add(second, Math.floor(left / second.xp));
     } else {
       const horde = shape === 'horde';

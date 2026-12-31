@@ -607,7 +607,7 @@ function simResult(s: NonNullable<typeof sim>): string {
   return `<div id="sim-result" tabindex="-1">
     ${stale ? '<p class="warn"><b>Out of date.</b> The encounter has changed since this simulation. Run it again.</p>' : ''}
     <div class="tiles"><div><small>By the XP budget</small><b>${stale ? '…' : diff || 'Below Low'}</b><span>${stale ? 'changed since' : `${num(xp)} XP`}</span></div>
-    <div><small>By simulation</small><b id="party-chance">${percent(p)}</b><span>chance that the party wins</span><span class="dim">between ${percent(lo)} and ${percent(hi)} from luck alone, in ${num(t.runs)} fights</span></div></div>
+    <div><small>By simulation</small><b id="party-chance">${percent(p)}</b><span>chance that the party wins</span><span class="dim">${percent(lo) === percent(hi) ? '' : `between ${percent(lo)} and ${percent(hi)} from luck alone, `}in ${num(t.runs)} fights</span></div></div>
     <div class="versus" aria-hidden="true"><i class="us" style="flex-grow:${p}"></i>${t.open ? `<i class="open" style="flex-grow:${t.open / t.runs}"></i>` : ''}<i class="them" style="flex-grow:${m}"></i></div>
     <div class="key"><span><i class="us"></i>Party wins ${percent(p)}</span>${t.open ? `<span><i class="open"></i>No winner after 60 rounds ${percent(t.open / t.runs)}</span>` : ''}<span><i class="them"></i>Monsters win ${percent(m)}</span></div>
     ${stale ? '' : `<p>${esc(compare(diff, t, s.heroes.length, count))}</p>`}

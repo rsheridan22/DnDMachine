@@ -98,6 +98,8 @@
   border-color: transparent;
   text-align: left;
   font-size: 15px;
+  white-space: nowrap;
+  overflow-wrap: normal;
 }
 #tools button:hover:not(:disabled) {
   background: var(--soft);

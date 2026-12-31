@@ -80,7 +80,7 @@ test('the backup restores everything in another browser', async ({ page, browser
 test('new, copy, delete and undo', async ({ page }) => {
   await page.goto('/');
   await page.click('text=New character');
-  await expect(page).toHaveURL(/characters\/$/);
+  await expect(page).toHaveURL(/characters\/index\.html$/);
   await page.click('#b-new');
   await page.click('#b-fill');
   for (const s of ['class', 'origin', 'abilities', 'skills', 'spells', 'gear', 'story', 'sheet'])

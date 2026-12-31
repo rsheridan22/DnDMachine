@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { srdMonsters } from '@dnd/content/monsters';
 import { budget, difficulty } from './budget.ts';
 import { pair } from './pairs.ts';
+import { readPrompt } from './prompt.ts';
 import { suggestGroups, suggestMonsters, warnings, xpOf, type Level, type Pick } from './suggest.ts';
 import { FAMILIES, PLACES } from './themes.ts';
 import { learn, look, plural } from './traits.ts';
@@ -161,4 +162,28 @@ describe('warnings', () => {
     );
     expect(said([pick('Ogre', 2), pick('Hill Giant')], party(4, 5))).toBe('');
   });
+});
+
+test('named monsters too weak to lead become the minions of a real boss, and the fight reaches the difficulty', () => {
+  const words = [
+    '3 level 5 characters. Hard fight, gnolls, one boss with minions',
+    '4 level 3 characters, hard, a boss and goblins',
+    '4 level 8 characters, hard fight, skeletons with a boss',
+    '5 level 4 characters, moderate, kobolds with a boss',
+  ];
+  for (const w of words) {
+    const r = readPrompt(w, srdMonsters);
+    const levels = r.party.map((p) => p.level!);
+    for (let seed = 1; seed <= 6; seed++) {
+      const [g] = suggestGroups(srdMonsters, { ...r, levels, aim: r.aim!, seed });
+      const names = g!.picks.map((p) => `${p.count} ${p.monster.name}`).join(', ');
+      // The free rules have no undead boss of the right strength for level 8, and the page says so.
+      expect(!!g!.short, `${w}: ${names}`).toBe(w.includes('skeletons'));
+      expect(g!.picks[0]!.count, names).toBe(1);
+      expect(
+        g!.picks.reduce((n, p) => n + p.count, 0),
+        names,
+      ).toBeGreaterThan(2);
+    }
+  }
 });

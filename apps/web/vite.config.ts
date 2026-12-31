@@ -24,10 +24,12 @@ const menu = (artifact: boolean): Plugin => ({
       `<a href="${up}${href}"${here ? ' aria-current="page"' : ''}>${name}</a>`;
     return html.replace(
       '<body>',
-      `<body><nav id="tools" aria-label="Tools">${[
+      `<body><nav id="main-menu" aria-label="Tools">${[
         link(artifact ? 'home.html' : 'index.html', 'DnDMachine', !at),
         ...tools.map((d) => link(`${d}/index.html`, NAMES[d] ?? d, d === at)),
-      ].join('')}</nav>`,
+      ].join(
+        '',
+      )}</nav><script>{const m=document.getElementById('main-menu'),a=m.querySelector('[aria-current]');if(a)m.scrollLeft=a.offsetLeft-60}</script>`,
     );
   },
 });
