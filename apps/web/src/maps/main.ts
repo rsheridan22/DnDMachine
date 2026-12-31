@@ -1,10 +1,12 @@
 // The map page: saved maps, saving, and carrying out what buttons, keys and forms ask for.
-import { newId, readMap, type Encounter, type GameMap, type LibraryFile } from '@dnd/core';
+import { newId, readMap, type Encounter, type Fight, type GameMap, type LibraryFile } from '@dnd/core';
 import { library, savedText } from '../shared/host.ts';
 import { download } from '../shared/download.ts';
 import { picture } from './draw.ts';
+import * as F from './fight.ts';
+import { turnBar } from './fight-panel.ts';
 import { generate, type DungeonOptions } from './generate.ts';
-import { newMap, playerMap, resize } from './model.ts';
+import { newMap, resize } from './model.ts';
 import { layout, type Paper, type Turn } from './paging.ts';
 import { shift, side, start, toolbar, views, zoomBar, type Panel, type Tab } from './panels.ts';
 import { placeEncounter } from './place.ts';
@@ -35,6 +37,7 @@ const panel: Panel = {
   turn: 'auto',
   busy: '',
   loading: true,
+  hit: { amount: '', type: '', saved: new Set(), half: true },
 };
 
 let noteTimer = 0;
@@ -66,7 +69,7 @@ function saveNow(): Promise<void> {
   const mine = library.save('maps', studio?.map.id === map.id ? studio.named(map) : map);
   return (saving = Promise.all([saving, mine])
     .then(() => {
-      if (!waiting) $('saved').textContent = savedText();
+      if (!waiting && !unsaved) $('saved').textContent = savedText();
     })
     .catch(() => {
       $('saved').textContent = 'Not saved';
@@ -109,6 +112,9 @@ function show(): void {
   put($('views'), views(studio));
   put($('zoom'), zoomBar());
   put($('side'), side(studio, panel));
+  put($('turns'), turnBar(studio, pastFights.length > 0));
+  $('turns').hidden = !studio.fight;
+  document.body.classList.toggle('fighting', !!studio.fight);
   swatches();
   sheetView();
   const name = $<HTMLInputElement>('map-name');
@@ -139,7 +145,7 @@ let small: { map: GameMap; grid: boolean; image: Promise<HTMLCanvasElement> } | 
 async function sheetView(): Promise<void> {
   const c = document.querySelector<HTMLCanvasElement>('#sheet-view');
   if (!c || !studio) return;
-  const map = panel.exportPlayers ? playerMap(studio.map, studio.showMonsters) : studio.map;
+  const map = panel.exportPlayers ? studio.forPlayers(studio.map) : studio.map;
   const l = layout(map.width, map.height, panel.paper, panel.turn);
   if (!small || small.map !== studio.map || small.grid !== panel.exportPlayers)
     small = { map: studio.map, grid: panel.exportPlayers, image: thumbnail(map) };
@@ -184,10 +190,10 @@ async function showStart(message = ''): Promise<void> {
   }
   maps.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
   studio?.escape();
-  for (const id of ['studio', 'map-name', 'b-maps']) $(id).hidden = true;
+  for (const id of ['studio', 'turns', 'map-name', 'b-maps']) $(id).hidden = true;
   $('saved').textContent = '';
   document.title = 'Maps · DnDMachine';
-  document.body.classList.remove('editing', 'players');
+  document.body.classList.remove('editing', 'players', 'fighting');
   $('start').innerHTML = start(maps, newSeed());
   $('start').hidden = false;
   $('msg').textContent = message;
@@ -218,7 +224,8 @@ function openMap(saved: GameMap, push = true): void {
   $('start').innerHTML = '';
   for (const id of ['studio', 'map-name', 'b-maps']) $(id).hidden = false;
   $('saved').textContent = savedText();
-  Object.assign(panel, { size: null, sure: false, encounter: '', busy: '', tab: 'draw' });
+  Object.assign(panel, { size: null, sure: false, encounter: '', busy: '', tab: 'draw', loading: true });
+  pastFights = [];
   small = null;
   if (!studio)
     studio = new Studio(
@@ -248,10 +255,22 @@ async function loadOthers(): Promise<void> {
   const s = studio;
   if (!s) return;
   try {
-    const [characters, encounters] = await Promise.all([
+    await savingFight;
+    const before = s.fight;
+    const map = s.map.id;
+    const [characters, encounters, fights] = await Promise.all([
       library.list('characters'),
       library.list('encounters'),
+      library.list('fights'),
     ]);
+    if (s.map.id !== map) return;
+    const fight = fights.find((f) => f.mapId === map) ?? null;
+    // Another tab may have carried on with the fight. A change made here in the meantime wins.
+    if (s.fight === before && JSON.stringify(fight) !== JSON.stringify(before)) {
+      s.fight = fight;
+      pastFights = [];
+      if (fight && !before) panel.tab = 'encounter';
+    }
     s.characters = characters.sort((a, b) => b.t - a.t);
     s.encounters = encounters.sort((a, b) => a.name.localeCompare(b.name));
   } catch {
@@ -328,6 +347,110 @@ async function placeOnMap(id: string): Promise<void> {
   );
 }
 
+// ---- the fight ---------------------------------------------------------------------------------------------------
+
+/** Earlier states of the fight, for its own Undo. The map has a separate one. */
+let pastFights: Fight[] = [];
+let savingFight: Promise<unknown> = Promise.resolve();
+let unsaved = 0;
+function keep(fight: Fight): void {
+  unsaved++;
+  $('saved').textContent = 'Saving…';
+  savingFight = Promise.all([savingFight, library.save('fights', fight)]).then(
+    () => {
+      if (!--unsaved && !waiting) $('saved').textContent = savedText();
+    },
+    () => {
+      unsaved--;
+      $('saved').textContent = 'Not saved';
+      note('The fight could not be saved. It goes on here, but is lost when the page closes.');
+    },
+  );
+}
+function setFight(fight: Fight, text = ''): void {
+  const s = studio!;
+  if (text) note(text);
+  if (fight === s.fight) return;
+  if (s.fight) pastFights = [...pastFights, s.fight].slice(-100);
+  s.fight = fight;
+  keep(fight);
+  s.update();
+}
+const did = (r: F.Result) => setFight(r.fight, r.text);
+/** Select a creature and bring it into view. */
+function goTo(s: Studio, id: string): void {
+  const t = s.map.tokens.find((x) => x.id === id);
+  if (!t || s.players) return;
+  if (s.tool !== 'select') s.setTool('select');
+  s.choose({ kind: 'token', id });
+  if (s.mode === 'off') s.mode = 'walk';
+  s.stage.show({ x: t.x + t.size / 2, y: t.y + t.size / 2 });
+  $('side').scrollTop = 0;
+  s.update();
+}
+function nextTurn(s: Studio): void {
+  if (!s.fight || s.busy) return;
+  const fight = F.next(s.fight, s.map.tokens);
+  if (!fight) return note('Nobody on the map can take a turn.');
+  const old = s.fight.round;
+  const come = fight.log.slice(s.fight.log.length).filter((l) => / arrives?\.$/.test(l));
+  panel.hit.saved.clear();
+  panel.sure = false;
+  setFight(fight, s.players ? '' : come.join(' '));
+  if (!old) {
+    const all = s.map.tokens.filter((t) => s.fighter(t.id));
+    const [left, top] = [Math.min(...all.map((t) => t.x)), Math.min(...all.map((t) => t.y))];
+    const right = Math.max(...all.map((t) => t.x + t.size));
+    const bottom = Math.max(...all.map((t) => t.y + t.size));
+    // Two squares around them, and room for the buttons at the top and the hint below.
+    s.stage.frame(left - 2, top - 3, right - left + 4, bottom - top + 6);
+  }
+  goTo(s, fight.turn);
+  const x = s.fighter(fight.turn)!;
+  const hidden = s.players && x.side === 'foes' && !s.showMonsters;
+  $('say').textContent =
+    `${fight.round !== old ? `Round ${fight.round}. ` : ''}${hidden ? 'A monster' : s.nameOf(x)} has the turn.`;
+  document.querySelector('#order [aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+}
+/** Typed in the damage form. */
+const amount = () => Math.min(9999, Math.max(0, Math.floor(Number(panel.hit.amount)) || 0));
+function hitPoints(s: Studio, f: (fight: Fight, id: string, n: number) => F.Result): void {
+  const id = s.token?.id;
+  if (!s.fight || !id) return;
+  if (!amount()) {
+    note('Type an amount first.');
+    return $('hit-n').focus();
+  }
+  const r = f(s.fight, id, amount());
+  panel.hit.amount = '';
+  did(r);
+  show();
+}
+async function endFight(s: Studio): Promise<void> {
+  const fight = s.fight!;
+  const wanted = !!document.querySelector<HTMLInputElement>('#keep-hp')?.checked;
+  try {
+    if (wanted) {
+      const now = await library.list('characters');
+      for (const x of fight.fighters) {
+        const ref = s.map.tokens.find((t) => t.id === x.id)?.ref;
+        const c = ref?.type === 'character' && now.find((o) => o.id === ref.id);
+        if (c && x.max)
+          await library.save('characters', { ...c, hp: x.hp >= x.max ? null : x.hp, tmp: x.temp });
+      }
+    }
+    await savingFight;
+    await library.remove('fights', fight.id);
+  } catch {
+    return note('That could not be saved, so the fight is still open.');
+  }
+  if (s.fight === fight) s.fight = null;
+  pastFights = [];
+  panel.sure = false;
+  await loadOthers();
+  note(wanted ? 'The fight is over. The hit points are on the sheets.' : 'The fight is over.');
+}
+
 // ---- actions ---------------------------------------------------------------------------------------------------
 
 async function busy(text: string, job: () => Promise<void>): Promise<void> {
@@ -342,8 +465,7 @@ async function busy(text: string, job: () => Promise<void>): Promise<void> {
   panel.busy = '';
   show();
 }
-const exported = (s: Studio, players: boolean) =>
-  players ? playerMap(s.named(s.map), s.showMonsters) : s.named(s.map);
+const exported = (s: Studio, players: boolean) => (players ? s.forPlayers(s.named(s.map)) : s.named(s.map));
 
 const actions: Record<string, (v: string, s: Studio) => void> = {
   undo: (_, s) => s.undo(),
@@ -427,6 +549,85 @@ const actions: Record<string, (v: string, s: Studio) => void> = {
     if (left) note(`${left} did not fit on the map.`);
     s.update();
   },
+  fight: (_, s) => {
+    if (s.fight || panel.loading || !s.map.tokens.some((t) => t.ref)) return;
+    const linked = s.encounters.filter((x) => x.mapId === s.map.id);
+    const encounter = linked.find((x) => x.id === panel.encounter) ?? linked[0];
+    const surprised = (value('surprised') || undefined) as Fight['surprised'];
+    const people = (id: string) => s.characters.find((c) => c.id === id);
+    s.choose(null);
+    setFight(F.prepare(s.map, (t) => s.creature(t.ref), people, encounter, surprised));
+    $('side').scrollTop = 0;
+  },
+  'roll-all': (_, s) => s.fight && setFight(F.rollMissing(s.fight)),
+  'next-turn': (_, s) => nextTurn(s),
+  'fight-undo': (_, s) => {
+    const old = pastFights.pop();
+    if (!old) return;
+    s.fight = old;
+    keep(old);
+    s.update();
+    note('Taken back.');
+  },
+  'fight-end': (v, s) => {
+    if (v === 'yes') return void endFight(s);
+    panel.sure = v !== 'no';
+    show();
+  },
+  who: (v, s) => goTo(s, v),
+  dash: (_, s) => s.fight && setFight({ ...s.fight, dash: !s.fight.dash || undefined }),
+  hurt: (_, s) => hitPoints(s, (f, id, n) => F.hurt(f, id, n, panel.hit.type, s.creature(s.token!.ref))),
+  heal: (_, s) => hitPoints(s, F.heal),
+  shield: (_, s) => hitPoints(s, F.shield),
+  defeat: (_, s) => {
+    const x = s.fighter(s.token?.id);
+    if (!s.fight || !x) return;
+    setFight(
+      F.update(s.fight, x.id, { dead: true, hp: 0, conditions: [] }, `${s.nameOf(x)} is out of the fight.`),
+    );
+  },
+  'hurt-area': (_, s) => {
+    if (!s.fight || !s.area) return;
+    if (!amount()) {
+      note('Type an amount first.');
+      return $('area-n').focus();
+    }
+    let { fight } = s;
+    const said: string[] = [];
+    for (const t of s.area.hit) {
+      const saved = panel.hit.saved.has(t.id);
+      if (saved && !panel.hit.half) continue;
+      const r = F.hurt(fight, t.id, amount(), panel.hit.type, s.creature(t.ref), saved);
+      fight = r.fight;
+      if (r.text) said.push(r.text);
+    }
+    panel.hit.amount = '';
+    panel.hit.saved.clear();
+    setFight(fight, said.join(' ') || 'Everyone made the save.');
+    show();
+  },
+  death: (v, s) => s.fight && s.token && did(F.deathSave(s.fight, s.token.id, v as F.Death)),
+  'add-cond': (_, s) => {
+    if (!s.fight || !s.token) return;
+    const rounds = Math.min(999, Math.max(0, Math.floor(Number(value('cond-n'))) || 0));
+    const immune = s.creature(s.token.ref)?.conditionImmune;
+    did(F.addCondition(s.fight, s.token.id, value('cond'), rounds, immune));
+  },
+  'end-cond': (v, s) => s.fight && s.token && setFight(F.endCondition(s.fight, s.token.id, v)),
+  arrive: (v, s) => {
+    const f = s.fight;
+    if (!f) return;
+    const round = Number(/^round (\d+)$/.exec(v)?.[1] ?? 0);
+    const ids = f.fighters.filter((x) => (round ? x.round === round : x.id === v)).map((x) => x.id);
+    setFight(F.arrive(f, ids));
+  },
+  join: (v, s) => {
+    const t = s.map.tokens.find((x) => x.id === v);
+    if (!s.fight || !t) return;
+    const saved = s.characters.find((c) => c.id === t.ref?.id);
+    const encounter = s.encounters.find((e) => e.id === s.fight!.encounterId);
+    setFight(F.add(s.fight, { ...F.join(t, s.creature(t.ref), saved, encounter), round: undefined }));
+  },
   'place-encounter': (v) => void placeOnMap(v).catch(() => note('This browser is blocking storage.')),
   unlink: (v, s) =>
     void link(v, undefined).then((e) => {
@@ -459,6 +660,8 @@ const actions: Record<string, (v: string, s: Studio) => void> = {
       .then(() => library.remove('maps', id))
       .then(async () => {
         for (const e of s.encounters.filter((x) => x.mapId === id)) await link(e.id, undefined);
+        for (const f of await library.list('fights'))
+          if (f.mapId === id) await library.remove('fights', f.id);
         history.pushState(null, '', location.pathname);
         await showStart(`“${name}” was deleted.`);
       })
@@ -560,6 +763,23 @@ document.addEventListener('input', (e) => {
       };
       // Not while a number is half typed: that waits for "change".
       return;
+    case 'hit-n':
+      panel.hit.amount = el.value;
+      return;
+    case 'hit-type':
+      panel.hit.type = el.value;
+      return;
+    case 'hit-half':
+      panel.hit.half = el.value === 'half';
+      return;
+    case 'saved':
+      if (el.checked) panel.hit.saved.add(el.dataset.v!);
+      else panel.hit.saved.delete(el.dataset.v!);
+      return;
+    case 'reacted':
+      return s.fight && s.token
+        ? setFight(F.update(s.fight, s.token.id, { reacted: el.checked || undefined }))
+        : undefined;
     case 'grid':
       s.grid = el.checked;
       return s.update();
@@ -581,6 +801,18 @@ document.addEventListener('change', (e) => {
   const el = e.target as HTMLInputElement;
   if (el.id === 'load') return void load(el);
   if (el.dataset.i === 'size') show();
+  if (el.dataset.i === 'ini' && studio?.fight) {
+    const n = Number(el.value);
+    const initiative = el.value === '' || !Number.isFinite(n) ? null : Math.min(100, Math.max(-100, n));
+    // During the fight an empty box would leave no place in the order.
+    if (initiative !== null || !studio.fight.round)
+      setFight(F.update(studio.fight, el.dataset.v!, { initiative }));
+    else show();
+  }
+  if (el.dataset.i === 'max-hp' && studio?.fight && studio.token && Number(el.value) >= 1) {
+    const max = Math.min(5000, Math.floor(Number(el.value)));
+    setFight(F.update(studio.fight, studio.token.id, { max, hp: max }));
+  }
   if (el.dataset.i === 'feet' && studio)
     studio.commit({ ...studio.map, feetPerSquare: whole('feet', 1, 1000, studio.map.feetPerSquare) });
   if (el.dataset.i?.startsWith('label') || el.dataset.i === 'token-label') studio?.history.split();
@@ -590,7 +822,8 @@ async function load(el: HTMLInputElement): Promise<void> {
   if (!file) return;
   try {
     const { added } = await library.importFile(await file.text());
-    const others = added.characters.length + added.items.length + added.encounters.length;
+    const others =
+      added.characters.length + added.items.length + added.encounters.length + added.fights.length;
     if (added.maps.length === 1 && !others) return openMap(added.maps[0]!);
     await showStart(
       `${added.maps.length} ${added.maps.length === 1 ? 'map' : 'maps'} added${others ? `, and ${others} other records` : ''}.`,
@@ -704,6 +937,7 @@ document.addEventListener('keydown', (e) => {
     s.size = Math.min(9, Math.max(1, s.size + (key === ']' ? 1 : -1)));
     return s.update();
   }
+  if (key === 'n' && s.fight) return nextTurn(s);
   const tool = TOOLS.find((t) => t.key.toLowerCase() === key);
   if (tool && (!s.players || tool.safe)) actions.tool!(tool.id, s);
 });

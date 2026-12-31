@@ -226,6 +226,50 @@ export interface GameMap extends Entity {
   tokens: MapToken[];
 }
 
+/** One creature in a fight. `id` is its token on the map, so that moving and renaming stay the map's business. */
+export interface Fighter {
+  id: string;
+  /** The name when it joined, for a token that is no longer on the map. */
+  name: string;
+  side: 'party' | 'foes';
+  /** Null until it is rolled. */
+  initiative: number | null;
+  /** Initiative modifier: rolls use it, and it settles ties. */
+  bonus: number;
+  ac: number;
+  hp: number;
+  /** 0 means that hit points are not kept for it. */
+  max: number;
+  temp: number;
+  xp: number;
+  /** `rounds` counts down at the end of the creature's own turn. `level` is for Exhaustion. */
+  conditions: { name: string; rounds?: number; level?: number }[];
+  /** The round it arrives in; from the start when left out. */
+  round?: number;
+  deaths?: { ok: number; bad: number };
+  dead?: boolean;
+  /** It has used its reaction since its last turn. */
+  reacted?: boolean;
+}
+
+/** A fight being played on a map. */
+export interface Fight extends Entity {
+  mapId: string;
+  encounterId?: string;
+  /** 0 while initiative is being rolled. */
+  round: number;
+  /** Whose turn it is. */
+  turn: string;
+  /** Where that creature stood when its turn began. */
+  start?: { x: number; y: number };
+  dash?: boolean;
+  /** Who rolls initiative with disadvantage. */
+  surprised?: 'party' | 'foes';
+  fighters: Fighter[];
+  /** What happened, oldest first. */
+  log: string[];
+}
+
 // ---- characters ------------------------------------------------------------------------------------------
 
 /** A saved character: the choices made, never the numbers worked out from them. */

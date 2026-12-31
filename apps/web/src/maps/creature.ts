@@ -27,6 +27,13 @@ export interface Creature {
   /** Spell save DCs, such as "15 (Wisdom)". */
   dc: string[];
   attacks: { name: string; text: string }[];
+  /** Initiative modifier. */
+  init: number;
+  xp: number;
+  resist: string[];
+  immune: string[];
+  vulnerable: string[];
+  conditionImmune: string[];
 }
 export const ABILITY: Record<Ability, string> = {
   str: 'Strength',
@@ -79,6 +86,12 @@ export function fromCharacter(saved: Character): Creature {
     passive: form?.pp ?? s.pp,
     darkvision: Math.max(s.dv, form ? feetOf(form.b.se ?? '', 'Darkvision') : 0),
     dc: s.casts.map((z) => `${z.dc}${s.casts.length > 1 ? ` (${ABILITY[z.a]})` : ''}`),
+    init: s.init,
+    xp: 0,
+    resist: s.rs,
+    immune: s.magic.immune,
+    vulnerable: s.magic.vulnerable,
+    conditionImmune: [],
     attacks: (form ?? s).at.map((a) => ({
       name: a.n,
       text: [
@@ -134,6 +147,12 @@ export function fromMonster(m: Monster, changes: { name?: string; hp?: number; a
     passive: m.passivePerception,
     darkvision: Math.max(feetOf(m.senses, 'Darkvision'), feetOf(m.senses, 'Truesight')),
     dc: [...new Set(dcs)],
+    init: m.initiative,
+    xp: m.xp,
+    resist: m.resist,
+    immune: m.immune,
+    vulnerable: m.vulnerable,
+    conditionImmune: m.conditionImmune,
     attacks: m.actions.map((a) => ({
       name: a.name,
       text: a.multi?.length

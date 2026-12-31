@@ -1,10 +1,21 @@
 // The state of the map page while a map is open: the map with its history, the tools, what is selected, and what is
 // drawn over the ground. Panels and buttons call this; it tells them when something changed.
-import { newId, type Character, type Encounter, type GameMap, type MapToken, type Monster } from '@dnd/core';
+import {
+  newId,
+  type Character,
+  type Encounter,
+  type Fight,
+  type Fighter,
+  type GameMap,
+  type MapToken,
+  type Monster,
+} from '@dnd/core';
+import { classFor, readStandIn, standIn } from '../encounters/sim/standin.ts';
 import { atPoint, characterAbilities, monsterAbilities, type Ability } from './abilities.ts';
 import { aim, byHand, caught, covered, shapeName, type Kind, type Placed } from './areas.ts';
 import { characterSize, fromCharacter, fromMonster, type Creature } from './creature.ts';
 import { drawLabel, drawToken, drawTop, labelBox } from './draw.ts';
+import { isWaiting, plainName, speedsNow } from './fight.ts';
 import { History } from './history.ts';
 import { feetTo, squaresBetween, squaresFrom, within, type Point } from './measure.ts';
 import * as M from './model.ts';
@@ -66,6 +77,8 @@ export class Studio {
   characters: Character[] = [];
   encounters: Encounter[] = [];
   monsters: Monster[] = [];
+  /** The fight being played on this map. main.ts changes and saves it. */
+  fight: Fight | null = null;
 
   readonly stage: Stage;
   private gesture: Gesture | null = null;
@@ -109,6 +122,7 @@ export class Studio {
     this.gesture = this.draft = this.pointer = this.cursor = this.drawn = null;
     this.choose(null);
     this.players = false;
+    this.fight = null;
     if (toolOf(this.tool).id !== 'select') this.tool = 'select';
     this.refresh();
     this.stage.fit();
@@ -151,17 +165,36 @@ export class Studio {
   /** What the screen shows: the players' view, or all of it. */
   get shown(): GameMap {
     const map = this.draft ?? this.map;
-    return this.memo('shown', [map, this.players, this.showMonsters, this.characters], () => {
-      const seen = this.named(this.players ? M.playerMap(map, this.showMonsters) : map);
+    return this.memo('shown', [map, this.players, this.showMonsters, this.characters, this.fight], () => {
+      const seen = this.named(this.players ? this.forPlayers(map) : this.arrived(map));
       // A token whose character was deleted is drawn as a plain marker.
-      const gone = (t: MapToken) =>
-        t.ref?.type === 'character' && !this.characters.some((c) => c.id === t.ref!.id);
+      const gone = (t: MapToken) => t.ref?.type === 'character' && !this.person(t.ref.id);
       if (!seen.tokens.some(gone)) return seen;
       return {
         ...seen,
         tokens: seen.tokens.map((t) => (gone(t) ? { ...t, ref: undefined } : t)) as MapToken[],
       };
     });
+  }
+  /** Reinforcements lose the "(round 3)" in their name once they are here. */
+  private arrived(map: GameMap): GameMap {
+    const { fight } = this;
+    if (!fight?.round) return map;
+    const here = new Set(fight.fighters.filter((x) => !isWaiting(fight, x)).map((x) => x.id));
+    return {
+      ...map,
+      tokens: map.tokens.map((t) =>
+        here.has(t.id) && plainName(t.label) !== t.label ? { ...t, label: plainName(t.label) } : t,
+      ),
+    };
+  }
+  /** The map for players. Reinforcements that are still to come would give the plan away. */
+  forPlayers(map: GameMap): GameMap {
+    const { fight } = this;
+    const m = M.playerMap(this.arrived(map), this.showMonsters);
+    if (!fight) return m;
+    const later = new Set(fight.fighters.filter((x) => isWaiting(fight, x)).map((x) => x.id));
+    return { ...m, tokens: m.tokens.filter((t) => !later.has(t.id)) };
   }
   refresh(): void {
     this.stage.setMap(this.shown, this.grid);
@@ -174,6 +207,61 @@ export class Studio {
 
   // ---- creatures ---------------------------------------------------------------------------------------------
 
+  fighter(token: string | undefined): Fighter | undefined {
+    return this.fight?.fighters.find((x) => x.id === token);
+  }
+  /** Its token's name now, or the one it had. */
+  nameOf(x: Fighter): string {
+    const t = this.map.tokens.find((o) => o.id === x.id);
+    return (t && plainName(this.named({ ...this.map, tokens: [t] }).tokens[0]!.label)) || x.name;
+  }
+  /** Creatures that take up space now: not the defeated, and not the ones still to come. */
+  private get inPlay(): GameMap {
+    const { map, fight } = this;
+    if (!fight) return map;
+    return this.memo('in play', [map, fight], () => {
+      const out = new Set(fight.fighters.filter((x) => x.dead || isWaiting(fight, x)).map((x) => x.id));
+      return { ...map, tokens: map.tokens.filter((t) => !out.has(t.id)) };
+    });
+  }
+  /** Speeds of a token now, after conditions and Dash. */
+  speeds(t: MapToken): Creature['speeds'] {
+    const now = this.fight?.turn === t.id;
+    return speedsNow(this.creature(t.ref)?.speeds ?? {}, this.fighter(t.id), now && this.fight?.dash);
+  }
+  /** Where it began: in a fight, movement counts from the start of the creature's turn. */
+  private from(t: MapToken): MapToken {
+    const { fight } = this;
+    return fight?.turn === t.id && fight.start ? { ...t, ...fight.start } : t;
+  }
+  /** Feet used this turn by the creature whose turn it is, or null when it can't be worked out. */
+  get moved(): number | null {
+    const { fight, map } = this;
+    const t = fight?.round ? map.tokens.find((o) => o.id === fight.turn) : undefined;
+    if (!t || !this.creature(t.ref)) return null;
+    const from = this.from(t);
+    if (from.x === t.x && from.y === t.y) return 0;
+    const mode = this.mode === 'off' ? 'walk' : this.mode;
+    const far = this.memo('moved', [this.inPlay, from.x, from.y, mode], () =>
+      reach(this.inPlay, from, { ...this.speeds(t), [mode]: 40 * map.feetPerSquare }, mode),
+    );
+    const feet = far.cost[Math.floor(t.y) * map.width + Math.floor(t.x)];
+    return feet === undefined || feet === Infinity ? null : feet;
+  }
+
+  /** A saved character, or a typical one for a stand-in from the encounter page. */
+  person(id: string): Character | undefined {
+    const saved = this.characters.find((c) => c.id === id);
+    const s = saved ? null : readStandIn(id);
+    if (!s) return saved;
+    let made = this.standIns.get(id);
+    if (!made) {
+      made = standIn(classFor(s.cls, Number(id.split(':')[3] ?? 0)), s.level);
+      this.standIns.set(id, made);
+    }
+    return made;
+  }
+  private standIns = new Map<string, Character>();
   findMonster(id: string): Monster | undefined {
     return (
       this.monsters.find((m) => m.id === id) ??
@@ -183,8 +271,7 @@ export class Studio {
   /** The numbers for a token's character or monster, or null for markers and creatures that can't be found. */
   creature(ref: MapToken['ref']): Creature | null {
     if (!ref) return null;
-    const source =
-      ref.type === 'character' ? this.characters.find((c) => c.id === ref.id) : this.findMonster(ref.id);
+    const source = ref.type === 'character' ? this.person(ref.id) : this.findMonster(ref.id);
     if (!source) return null;
     return this.memo(`creature ${ref.id}`, [source], () =>
       ref.type === 'character' ? fromCharacter(source as Character) : fromMonster(source as Monster),
@@ -192,8 +279,7 @@ export class Studio {
   }
   abilities(ref: MapToken['ref']): Ability[] {
     if (!ref) return [];
-    const source =
-      ref.type === 'character' ? this.characters.find((c) => c.id === ref.id) : this.findMonster(ref.id);
+    const source = ref.type === 'character' ? this.person(ref.id) : this.findMonster(ref.id);
     if (!source) return [];
     return this.memo(`abilities ${ref.id}`, [source], () =>
       ref.type === 'character'
@@ -373,7 +459,12 @@ export class Studio {
         const mode = this.mode === 'off' ? 'walk' : this.mode;
         // Costs far beyond one turn, so that a long drag still says how far it was.
         const speeds = c && { ...c.speeds, [mode]: 40 * map.feetPerSquare };
-        this.gesture = { ...g, do: 'token', token, reach: speeds && reach(map, token, speeds, mode) };
+        this.gesture = {
+          ...g,
+          do: 'token',
+          token,
+          reach: speeds && reach(this.inPlay, this.from(token), speeds, mode),
+        };
       } else if (found?.kind === 'label') this.gesture = { ...g, do: 'label', at: found.at };
       else if (found?.kind === 'object') this.gesture = { ...g, do: 'object', at: found.at };
       else return !found;
@@ -488,7 +579,7 @@ export class Studio {
         this.draft = { ...map, tokens: map.tokens.map((x) => (x.id === t.id ? t : x)) };
         const i = Math.floor(t.y) * map.width + Math.floor(t.x);
         const feet = g.reach?.cost[i];
-        const speed = this.creature(t.ref)?.speeds[this.mode === 'off' ? 'walk' : this.mode] ?? 0;
+        const speed = this.speeds(t)[this.mode === 'off' ? 'walk' : this.mode] ?? 0;
         if (t.x === g.token.x && t.y === g.token.y) this.say();
         else if (feet === undefined || feet === Infinity)
           this.hint(
@@ -712,12 +803,14 @@ export class Studio {
   private get reach(): Reach | null {
     const t = this.token;
     const c = t && this.creature(t.ref);
-    const { mode, map } = this;
+    const { mode } = this;
     if (!t || !c || mode === 'off' || this.ability) return null;
     // While a token is dragged, what counts is where it started.
-    const from = this.gesture?.do === 'token' ? this.gesture.token : t;
-    return this.memo('reach', [map, from.id, from.x, from.y, mode, c], () =>
-      reach(map, from, c.speeds, mode),
+    const from = this.from(this.gesture?.do === 'token' ? this.gesture.token : t);
+    const speeds = this.speeds(t);
+    const { inPlay } = this;
+    return this.memo('reach', [inPlay, from.id, from.x, from.y, mode, c, speeds[mode]], () =>
+      reach(inPlay, from, speeds, mode),
     );
   }
   /** What the selected token can see, or null when that isn't shown. */
@@ -733,7 +826,7 @@ export class Studio {
   get inSight(): { yes: MapToken[]; no: MapToken[] } | null {
     const { seen, token } = this;
     if (!seen || !token) return null;
-    const others = this.named(this.map).tokens.filter((t) => t.id !== token.id);
+    const others = this.named(this.arrived(this.inPlay)).tokens.filter((t) => t.id !== token.id);
     return {
       yes: others.filter((t) => sees(this.map, seen, t)),
       no: others.filter((t) => !sees(this.map, seen, t)),
@@ -759,12 +852,14 @@ export class Studio {
         this.memo('edges', [map.walls, map.width], () => edgesOf(map)),
         placed,
       );
-      return { placed, squares, hit: caught(map, squares, own), text, far };
+      const there = new Set(this.inPlay.tokens.map((o) => o.id));
+      const hit = caught(map, squares, own).filter((o) => there.has(o.id));
+      return { placed, squares, hit, text, far };
     };
     const t = this.token;
     if (this.ability?.area && t && this.target) {
       const { ability: a, target } = this;
-      return this.memo('aimed', [map, t.x, t.y, a, target.x, target.y], () => {
+      return this.memo('aimed', [map, this.fight, t.x, t.y, a, target.x, target.y], () => {
         const point = atPoint(a);
         const placed = aim(a.area!, f, t, target, point);
         const middle = placed.round
@@ -776,7 +871,7 @@ export class Studio {
     }
     if (this.drawn?.do === 'area') {
       const { from, to } = this.drawn;
-      return this.memo('drawn', [map, this.areaKind, from, to], () => {
+      return this.memo('drawn', [map, this.fight, this.areaKind, from, to], () => {
         const { placed, size } = byHand(this.areaKind, from, to);
         const kind: Kind = this.areaKind;
         return make(placed, shapeName({ kind, size: size * f, width: f }), '');
@@ -870,6 +965,7 @@ export class Studio {
       token: picked?.kind === 'token' ? picked.id : undefined,
       label: picked?.kind === 'label' ? picked.at : undefined,
     });
+    this.drawFight(ctx, map, px);
     if (area) for (const t of area.hit) this.ring(ctx, t, px, area.far ? '#ddd' : '#ff5a36');
     if (picked?.kind === 'door') this.mark(ctx, picked.line, px);
     if (picked?.kind === 'object') {
@@ -891,6 +987,64 @@ export class Studio {
           ctx.rect((x - 0.5) * px, (y - 0.5) * px, px, px);
         else ctx.arc(x * px, y * px, Math.max(7, px * 0.22), 0, 7);
         ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+  /** Whose turn it is, hit points, and who is defeated or still to come. */
+  private drawFight(ctx: CanvasRenderingContext2D, map: GameMap, px: number): void {
+    const { fight } = this;
+    if (!fight) return;
+    for (const t of map.tokens) {
+      const x = fight.fighters.find((o) => o.id === t.id);
+      if (!x) continue;
+      const r = (t.size * px) / 2;
+      const [cx, cy] = [t.x * px + r, t.y * px + r];
+      ctx.save();
+      if (isWaiting(fight, x) || x.dead) {
+        ctx.beginPath();
+        ctx.arc(cx, cy, r * 0.94, 0, 7);
+        ctx.fillStyle = 'rgba(29,23,32,.68)';
+        ctx.fill();
+        ctx.strokeStyle = '#fff';
+        ctx.fillStyle = '#fff';
+        if (x.dead) {
+          ctx.lineWidth = Math.max(2.5, px * 0.08);
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          for (const s of [-1, 1]) {
+            ctx.moveTo(cx - r * 0.42, cy - r * 0.42 * s);
+            ctx.lineTo(cx + r * 0.42, cy + r * 0.42 * s);
+          }
+          ctx.stroke();
+        } else {
+          ctx.font = `800 ${Math.max(10, r * 0.7)}px 'Alegreya Sans', Candara, sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(`R${x.round}`, cx, cy + 1);
+        }
+      } else if (x.max && (!this.players || x.side === 'party')) {
+        // A bar across the top of the token. Players don't see it for monsters.
+        const h = Math.max(4, px * 0.1);
+        const w = r * 1.6;
+        const [bx, by] = [cx - w / 2, cy - r + h * 0.5];
+        ctx.fillStyle = '#1d1720';
+        ctx.fillRect(bx - 1.5, by - 1.5, w + 3, h + 3);
+        const part = x.hp / x.max;
+        ctx.fillStyle = part > 0.5 ? '#4fc06a' : part > 0 ? '#f0a02c' : '#d8412f';
+        ctx.fillRect(bx, by, w * part, h);
+      }
+      if (fight.turn === t.id) {
+        for (const [c, w] of [
+          ['#1d1720', 7],
+          ['#fff', 3],
+        ] as const) {
+          ctx.beginPath();
+          ctx.arc(cx, cy, r + 3, 0, 7);
+          ctx.lineWidth = w;
+          ctx.strokeStyle = c;
+          ctx.stroke();
+        }
       }
       ctx.restore();
     }

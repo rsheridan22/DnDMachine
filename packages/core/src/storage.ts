@@ -1,17 +1,18 @@
 // The one place that saves things. Tools use Library and never touch browser storage themselves.
 import { readCharacter, isCharacter } from './character.ts';
 import { readItem } from './item.ts';
-import { readEncounter, readMap } from './play.ts';
-import type { Character, Encounter, GameMap, Item } from './types.ts';
+import { readEncounter, readFight, readMap } from './play.ts';
+import type { Character, Encounter, Fight, GameMap, Item } from './types.ts';
 
 export interface Kinds {
   characters: Character;
   items: Item;
   encounters: Encounter;
   maps: GameMap;
+  fights: Fight;
 }
 export type Kind = keyof Kinds;
-export const KINDS: Kind[] = ['characters', 'items', 'encounters', 'maps'];
+export const KINDS: Kind[] = ['characters', 'items', 'encounters', 'maps', 'fights'];
 type Row = { id: string } & Record<string, unknown>;
 
 /** Where records live. The browser uses IndexedDB; tests use memory. A server could be added here later. */
@@ -35,13 +36,23 @@ export function browserBackend(name = 'dndmachine'): Backend {
   let opening: Promise<IDBDatabase> | undefined;
   const open = () =>
     (opening ??= new Promise((resolve, reject) => {
-      const q = indexedDB.open(name, 1);
+      const q = indexedDB.open(name, 2);
       q.onupgradeneeded = () => {
         for (const k of KINDS)
           if (!q.result.objectStoreNames.contains(k)) q.result.createObjectStore(k, { keyPath: 'id' });
       };
-      q.onsuccess = () => resolve(q.result);
-      q.onerror = () => reject(q.error);
+      q.onsuccess = () => {
+        // Let a newer version of the app in another tab change the database.
+        q.result.onversionchange = () => {
+          q.result.close();
+          opening = undefined;
+        };
+        resolve(q.result);
+      };
+      q.onerror = () => {
+        opening = undefined;
+        reject(q.error);
+      };
     }));
   const run = async <T>(kind: Kind, mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest<T>) => {
     const db = await open();
@@ -66,6 +77,7 @@ const readers: { [K in Kind]: (x: unknown) => Kinds[K] | null } = {
   items: (x) => (x && typeof x === 'object' && 'name' in x ? readItem(x) : null),
   encounters: (x) => (x && typeof x === 'object' ? readEncounter(x) : null),
   maps: (x) => (x && typeof x === 'object' ? readMap(x) : null),
+  fights: (x) => readFight(x),
 };
 
 export interface LibraryFile {
@@ -75,6 +87,7 @@ export interface LibraryFile {
   items?: unknown[];
   encounters?: unknown[];
   maps?: unknown[];
+  fights?: unknown[];
 }
 
 export class Library {
@@ -107,9 +120,17 @@ export class Library {
     const data: unknown = JSON.parse(json);
     const file: Partial<LibraryFile> =
       (data as LibraryFile)?.format === 'dndmachine' ? (data as LibraryFile) : { characters: [data].flat() };
-    const added: { [K in Kind]: Kinds[K][] } = { characters: [], items: [], encounters: [], maps: [] };
+    const added: { [K in Kind]: Kinds[K][] } = {
+      characters: [],
+      items: [],
+      encounters: [],
+      maps: [],
+      fights: [],
+    };
     let skipped = 0;
-    for (const kind of KINDS) {
+    /** Maps that got a new id. Encounters and fights point to them, so those come after. */
+    const moved = new Map<string, string>();
+    for (const kind of ['characters', 'items', 'maps', 'encounters', 'fights'] as const) {
       const used = new Set((await this.backend.all(kind)).map((x) => x.id));
       for (const raw of Array.isArray(file[kind]) ? file[kind] : []) {
         const record = readers[kind](raw);
@@ -117,9 +138,13 @@ export class Library {
           skipped++;
           continue;
         }
+        const { id } = record;
+        const placed = record as { mapId?: string };
+        if (placed.mapId) placed.mapId = moved.get(placed.mapId) ?? placed.mapId;
         while (used.has(record.id))
           record.id =
             kind === 'items' ? `${record.id}-2` : Math.random().toString(36).slice(2, 12).padEnd(10, '0');
+        if (kind === 'maps' && record.id !== id) moved.set(id, record.id);
         used.add(record.id);
         await this.save(kind, record as never);
         (added[kind] as unknown[]).push(record);

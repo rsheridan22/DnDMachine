@@ -157,6 +157,7 @@ test('simulate with saved characters', async ({ page }) => {
   await page.setInputFiles('#load', fixture('four-characters'));
   await expect(page.locator('#msg')).toContainText('added');
   await page.goto('/encounters/');
+  await expect(page.locator('#party [data-a=c]').first()).toBeVisible();
   for (const b of await page.locator('#party [data-a=c]').all()) await b.click();
   await expect(page.locator('#party')).toContainText('Saved sheet · Paladin 5');
   await add(page, 'Mage');
