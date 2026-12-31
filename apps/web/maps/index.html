@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Maps · DnDMachine</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700;800&family=Grenze+Gotisch:wght@500;700&display=swap"
+    />
+    <link rel="stylesheet" href="../src/characters/builder.css" />
+    <link rel="stylesheet" href="../src/maps/maps.css" />
+  </head>
+  <body>
+    <header id="top">
+      <div class="bar">
+        <strong><a href="../">DnDMachine</a></strong
+        ><input id="map-name" aria-label="Name of the map" maxlength="120" hidden /><span
+          id="saved"
+          role="status"
+        ></span
+        ><button id="b-maps" hidden>All maps</button>
+      </div>
+    </header>
+    <main id="start" class="wrap" hidden></main>
+    <div id="studio" hidden>
+      <div id="tools" role="toolbar" aria-label="Tools"></div>
+      <div id="board">
+        <canvas
+          id="map"
+          tabindex="0"
+          role="application"
+          aria-label="Map. Arrow keys move a cursor, Enter uses the tool, Escape stops."
+          aria-describedby="hint"
+        ></canvas>
+        <div id="views" role="group" aria-label="View"></div>
+        <div id="zoom" role="group" aria-label="Zoom"></div>
+        <p id="hint"></p>
+      </div>
+      <aside id="side" aria-label="Settings"></aside>
+    </div>
+    <p id="say" class="vh" role="status"></p>
+    <div id="roll" role="status" hidden></div>
+    <footer>
+      <div class="wrap">
+        <p>
+          Monsters and rules come from the System Reference Document 5.2.1 (“SRD 5.2.1”) by Wizards of the
+          Coast LLC, available at <a href="https://www.dndbeyond.com/srd">https://www.dndbeyond.com/srd</a>.
+          The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License,
+          available at
+          <a href="https://creativecommons.org/licenses/by/4.0/legalcode"
+            >https://creativecommons.org/licenses/by/4.0/legalcode</a
+          >. Numbers and sizes are taken out of its text. Unofficial; not affiliated with or endorsed by
+          Wizards of the Coast.
+        </p>
+      </div>
+    </footer>
+    <div id="print" aria-hidden="true"></div>
+    <script type="module" src="../src/maps/main.ts"></script>
+  </body>
+</html>

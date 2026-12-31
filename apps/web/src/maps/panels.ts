@@ -1,0 +1,400 @@
+// The panel beside the map, as HTML. Every action is a data-a attribute that main.ts carries out.
+import type { Encounter, GameMap } from '@dnd/core';
+import { crest } from '../characters/crest.js';
+import { esc } from '../shared/html.ts';
+import type { Ability } from './abilities.ts';
+import { GRID_RULE, shapeName } from './areas.ts';
+import { ABILITY, signed, speedText, type Creature } from './creature.ts';
+import { initials, tokenColour } from './draw.ts';
+import { lost, PROPS, propOf, readSquare, TERRAIN, terrainName } from './model.ts';
+import { layout, MARGIN, PAPER, type Paper, type Turn } from './paging.ts';
+import { MOST_SHEETS, SIZES, tooLarge } from './share.ts';
+import type { Studio } from './studio.ts';
+import { icon, TOOLS, toolOf } from './tools.ts';
+
+export type Tab = 'draw' | 'people' | 'encounter' | 'map' | 'export';
+/** Settings of the panel itself. */
+export interface Panel {
+  tab: Tab;
+  search: string;
+  encounter: string;
+  /** Asked size of the map, before it is applied. */
+  size: { w: number; h: number; from: 'end' | 'start' | 'middle' } | null;
+  sure: boolean;
+  png: number;
+  exportPlayers: boolean;
+  paper: Paper;
+  turn: Turn;
+  busy: string;
+  loading: boolean;
+}
+
+export const button = (
+  a: string,
+  v: unknown,
+  body: string,
+  pressed: boolean | null = null,
+  extra = '',
+): string =>
+  `<button type="button" id="${a}-${esc(String(v).replace(/[^\w-]/g, '_'))}" data-a="${a}" data-v="${esc(v)}"${pressed === null ? '' : ` aria-pressed="${pressed}"`} ${extra}>${body}</button>`;
+const option = (v: unknown, text: string, on: boolean) =>
+  `<option value="${esc(v)}"${on ? ' selected' : ''}>${esc(text)}</option>`;
+const check = (id: string, text: string, on: boolean, extra = '') =>
+  `<label class="tick"><input type="checkbox" id="${id}"${on ? ' checked' : ''} ${extra}> ${esc(text)}</label>`;
+
+export function toolbar(s: Studio): string {
+  const undo = icon('<path d="M9 7H15a5 5 0 010 10H8M9 3L5 7l4 4"/>');
+  const redo = icon('<path d="M15 7H9a5 5 0 000 10h7M15 3l4 4-4 4"/>');
+  return `<div class="pair"><button type="button" id="undo" data-a="undo" ${s.history.canUndo && !s.players ? '' : 'disabled'} title="Undo (Ctrl+Z)">${undo}<span>Undo</span></button><button type="button" id="redo" data-a="redo" ${s.history.canRedo && !s.players ? '' : 'disabled'} title="Redo (Ctrl+Shift+Z)">${redo}<span>Redo</span></button></div>${TOOLS.map(
+    (t) =>
+      `<button type="button" id="tool-${t.id}" data-a="tool" data-v="${t.id}" aria-pressed="${s.tool === t.id}" aria-keyshortcuts="${t.key}" ${s.players && !t.safe ? 'disabled' : ''}>${icon(t.icon)}<span>${t.name}</span><kbd>${t.key}</kbd></button>`,
+  ).join('')}`;
+}
+export const views = (s: Studio): string =>
+  button('view', 'dm', 'DM view', !s.players) + button('view', 'players', 'Players’ view', s.players);
+export const zoomBar = (): string =>
+  button('zoom', 'out', '−', null, 'aria-label="Zoom out" title="Zoom out (−)"') +
+  button('zoom', 'in', '+', null, 'aria-label="Zoom in" title="Zoom in (+)"') +
+  button('zoom', 'fit', 'Fit', null, 'title="Show the whole map (0)"') +
+  button('zoom', 'full', 'Full screen');
+
+// ---- what is selected --------------------------------------------------------------------------------------
+
+const rangeText = (a: Ability): string => {
+  const point = a.area && a.area.kind !== 'emanation';
+  const range =
+    a.range === null
+      ? 'range not read'
+      : a.range === 0
+        ? a.area && point
+          ? 'from itself'
+          : ''
+        : `${a.range}${a.long ? `/${a.long}` : ''} ft.`;
+  return [range, a.area ? shapeName(a.area) : a.unread ? 'area not read' : ''].filter(Boolean).join(', ');
+};
+
+function numbers(c: Creature): string {
+  const saves = Object.entries(c.saves)
+    .map(
+      ([k, n]) =>
+        `<span><abbr title="${ABILITY[k as keyof typeof ABILITY]}">${k.toUpperCase()}</abbr> ${signed(n)}</span>`,
+    )
+    .join('');
+  return `<dl class="nums"><div><dt>Armour class</dt><dd data-n="ac">${c.ac}</dd></div><div><dt>${c.type === 'character' ? 'Maximum HP' : 'Hit points'}</dt><dd data-n="hp">${c.hp}</dd></div><div><dt>Passive Perception</dt><dd data-n="pp">${c.passive}</dd></div>${c.dc.length ? `<div><dt>Spell DC</dt><dd data-n="dc">${esc(c.dc.join(', '))}</dd></div>` : ''}</dl>
+<p><b>Speed</b> <span data-n="speed">${esc(speedText(c.speeds))}</span>${c.darkvision ? ` <b>Darkvision</b> ${c.darkvision} ft.` : ''}</p><p class="saves"><b>Saves</b> ${saves}</p>`;
+}
+
+function abilityList(s: Studio, list: Ability[]): string {
+  if (!list.length) return '';
+  const groups = [...new Set(list.map((a) => a.group))];
+  const a = s.ability;
+  const area = a && s.area;
+  const now = !a
+    ? ''
+    : a.unread
+      ? `<p class="warn">The size of this area could not be read from its text. Set it by hand with the Area tool. ${button('tool', 'area', 'Use the Area tool')}</p>`
+      : area
+        ? `<div class="caught" id="caught"><p><b>In the area (${area.squares.size} squares):</b> ${esc(area.hit.map((t) => t.label || 'a token').join(', ')) || 'nobody'}</p>${area.far ? '<p><b>Out of range.</b></p>' : ''}${a.range === null ? '<p>The range could not be read, so check it yourself.</p>' : ''}</div>`
+        : `<div class="caught" id="caught"><p><b>In range and in line:</b> ${esc(inRange(s)) || 'nobody'}</p></div>`;
+  return `<h4>Reach, range and area</h4>${now}${a ? button('ability', '', 'Stop showing it') : ''}${groups
+    .map(
+      (g, i) =>
+        `<details data-d="ab-${g}" ${s.ability?.group === g || (!s.ability && !i) ? 'open' : ''}><summary>${g}</summary><div class="abl">${list
+          .filter((x) => x.group === g)
+          .map((x) =>
+            button(
+              'ability',
+              x.id,
+              `<b>${esc(x.name)}</b><small>${esc(rangeText(x))}</small>`,
+              s.ability?.id === x.id,
+            ),
+          )
+          .join('')}</div></details>`,
+    )
+    .join(
+      '',
+    )}<p class="dim small">${GRID_RULE} Ranges are drawn the same way, and only where a line of sight is free. Cover isn’t worked out.</p>`;
+}
+const inRange = (s: Studio): string => {
+  const r = s.range;
+  const { map, token } = s;
+  if (!r || !token) return '';
+  const on = (t: (typeof map.tokens)[number], set: Set<number>) => {
+    for (let y = Math.floor(t.y); y < t.y + t.size; y++)
+      for (let x = Math.floor(t.x); x < t.x + t.size; x++) if (set.has(y * map.width + x)) return true;
+    return false;
+  };
+  return s
+    .named(map)
+    .tokens.filter((t) => t.id !== token.id)
+    .flatMap((t) => (on(t, r.near) ? [t.label] : r.long && on(t, r.long) ? [`${t.label} (long range)`] : []))
+    .join(', ');
+};
+
+function tokenCard(s: Studio): string {
+  const t = s.token!;
+  const c = s.creature(t.ref);
+  const player = t.ref?.type === 'character';
+  const saved = player ? s.characters.find((x) => x.id === t.ref!.id) : undefined;
+  const face = saved
+    ? `<span class="crest">${crest(saved.cls, saved.sp)}</span>`
+    : `<span class="disc" style="background:${tokenColour(c ? t.ref : undefined)}">${esc(initials(t.label))}</span>`;
+  const head = `<div class="who2">${face}<div><h3>${esc(saved ? saved.name || 'Unnamed' : t.label || 'Marker')}</h3>${c ? `<p class="dim">${esc(c.line)}</p>` : ''}</div></div>`;
+  const links = saved
+    ? `<div class="row links"><a class="btn" id="sheet-link" href="../characters/?id=${esc(encodeURIComponent(saved.id))}">Open the sheet</a><a class="btn" href="../characters/?new=1">New character</a></div>`
+    : '';
+  const missing =
+    t.ref && !c
+      ? `<p class="dim">${player ? 'This character is no longer saved here, so the token is a plain marker.' : 'No stat block was found for this monster.'}</p>`
+      : '';
+  const edit = saved
+    ? ''
+    : `<div class="row"><label>Name<input id="token-label" data-i="token-label" maxlength="80" value="${esc(t.label)}"></label></div>`;
+  const size = `<label class="narrow">Squares wide<input id="token-size" data-i="token-size" type="number" min="0.5" max="10" step="0.5" value="${t.size}"></label>`;
+  let play = '';
+  if (c) {
+    const modes = (['walk', 'fly'] as const).filter((m) => c.speeds[m]);
+    play = `<h4>Move this turn</h4><div class="chips">${button('mode', 'off', 'Hide', s.mode === 'off')}${modes
+      .map((m) => button('mode', m, `${m === 'walk' ? 'Walk' : 'Fly'} ${c.speeds[m]} ft.`, s.mode === m))
+      .join(
+        '',
+      )}</div><p class="dim small">Rubble, mud, snow, ice and shallow water cost double, and so does deep water without a swimming speed. Walls and shut doors stop it. It can pass its own side but not the other.</p>`;
+  }
+  const dark = c?.darkvision ?? 0;
+  const look = s.inSight;
+  const names = (l: { label: string }[]) => esc(l.map((x) => x.label || 'a token').join(', ')) || 'nobody';
+  play += `<label>Line of sight<select id="look" data-i="look">${option('off', 'Not shown', s.look === 'off')}${option('line', 'Everything in line', s.look === 'line')}${dark ? option('dark', `Darkvision, ${dark} ft.`, s.look === 'dark') : ''}${option('torch', 'Torch, 40 ft.', s.look === 'torch')}</select></label>${
+    look
+      ? `<div class="caught" id="in-sight"><p><b>Seen:</b> ${names(look.yes)}</p><p><b>Not seen:</b> ${names(look.no)}</p></div><p class="dim small">Shaded squares can’t be seen. A square is seen when a line from the middle of the token’s square to its middle is free. Walls, shut doors and solid rock block it.</p>`
+      : ''
+  }`;
+  return `${head}${missing}${c ? numbers(c) : ''}${links}${edit}${play}${abilityList(s, s.abilities(t.ref))}${
+    c?.attacks.length
+      ? `<details data-d="attacks"><summary>${c.type === 'character' ? 'Attacks' : 'Actions'}</summary><ul class="plain" id="attacks">${c.attacks.map((a) => `<li><b>${esc(a.name)}</b> ${esc(a.text)}</li>`).join('')}</ul></details>`
+      : ''
+  }<div class="row end2">${size}${button('remove', '', 'Take off the map')}</div>`;
+}
+
+const DOORS = [
+  ['closed', 'Closed'],
+  ['open', 'Open'],
+  ['locked', 'Locked'],
+  ['secret', 'Secret'],
+] as const;
+export function picked(s: Studio): string {
+  const p = s.picked;
+  if (!p || s.players) return '';
+  let body = '';
+  if (p.kind === 'token' && s.token) body = tokenCard(s);
+  else if (p.kind === 'label') {
+    const l = s.map.labels[p.at];
+    if (l)
+      body = `<h3>Label</h3><label>Text<input id="label-text" data-i="label-text" maxlength="300" value="${esc(l.text)}"></label>${check('label-secret', 'Only the DM sees it', !!l.secret, 'data-i="label-secret"')}<div class="row end2">${button('remove', '', 'Delete label')}</div>`;
+  } else if (p.kind === 'door') {
+    const d = s.map.walls.find(
+      (w) => w.door && w.x1 === p.line.x1 && w.y1 === p.line.y1 && w.x2 === p.line.x2 && w.y2 === p.line.y2,
+    );
+    if (d)
+      body = `<h3>Door</h3><div class="chips">${DOORS.map(([k, n]) => button('door-now', k, n, d.door === k)).join('')}</div><div class="row end2">${button('remove', '', 'Turn into wall')}</div>`;
+  } else if (p.kind === 'object') {
+    const o = readSquare(s.map.terrain[p.at] ?? '');
+    const kind = propOf(o.prop);
+    body = `<h3>${esc(kind?.name ?? 'Object')}</h3><div class="row end2">${kind?.turns ? button('turn', '', 'Turn <kbd>X</kbd>') : ''}${button('remove', '', 'Remove')}</div>`;
+  }
+  return (
+    body &&
+    `<section id="picked" aria-label="Selected">${button('unpick', '', '×', null, 'class="x" aria-label="Close"')}${body}</section>`
+  );
+}
+
+// ---- the tabs ----------------------------------------------------------------------------------------------
+
+function draw(s: Studio): string {
+  const { tool } = s;
+  const grounds = `<div class="swatches">${TERRAIN.map(
+    (g) =>
+      `<h4>${g.group}</h4><div class="sw">${g.list
+        .map((t) =>
+          button(
+            'ground',
+            t.key,
+            `<canvas data-ground="${t.key}" width="88" height="56"></canvas><span>${t.name}</span>`,
+            s.ground === t.key,
+            t.note ? `title="${t.name}, ${t.note}"` : '',
+          ),
+        )
+        .join('')}</div>`,
+  ).join(
+    '',
+  )}<div class="sw">${button('ground', '', `<canvas data-ground="" width="88" height="56"></canvas><span>Blank paper</span>`, s.ground === '')}</div></div>`;
+  const title = `<h3>${toolOf(tool).name}</h3><p class="dim">${toolOf(tool).help}</p>`;
+  switch (tool) {
+    case 'brush':
+      return `${title}<label>Brush, ${s.size} ${s.size === 1 ? 'square' : 'squares'} wide<input type="range" id="brush-size" data-i="brush-size" min="1" max="9" value="${s.size}"></label>${grounds}`;
+    case 'box':
+    case 'fill':
+    case 'room':
+      return title + grounds;
+    case 'door':
+      return `${title}<div class="chips">${DOORS.map(([k, n]) => button('door', k, n, s.door === k)).join('')}</div><p class="dim">Players see a secret door as plain wall, and a locked door as a closed one.</p>`;
+    case 'object':
+      return `${title}<div class="sw objects">${PROPS.map((p) =>
+        button(
+          'object',
+          p.key,
+          `<canvas data-object="${p.key}" width="80" height="80"></canvas><span>${p.name}</span>`,
+          s.object === p.key,
+        ),
+      ).join('')}</div>${propOf(s.object)?.turns ? button('turn', '', 'Turn it <kbd>X</kbd>') : ''}`;
+    case 'area':
+      return `${title}<div class="chips">${(
+        [
+          ['cone', 'Cone'],
+          ['sphere', 'Circle'],
+          ['cube', 'Cube'],
+          ['line', 'Line'],
+        ] as const
+      )
+        .map(([k, n]) => button('area-kind', k, n, s.areaKind === k))
+        .join(
+          '',
+        )}</div>${s.area ? `<div class="caught" id="caught"><p><b>${esc(s.area.text)}</b></p><p>In it: ${esc(s.area.hit.map((t) => t.label || 'a token').join(', ')) || 'nobody'}</p></div>` : ''}<p class="dim small">${GRID_RULE}</p>`;
+    case 'token':
+      return `${title}${button('tab', 'people', 'Choose who')}`;
+    default:
+      return `${title}<p class="dim">Ctrl+Z undoes and Ctrl+Shift+Z repeats. Every tool has a letter, shown on its button.</p>`;
+  }
+}
+
+function people(s: Studio, p: Panel): string {
+  const rows = s.characters.map((c) => {
+    const x = s.creature({ type: 'character', id: c.id });
+    const on = s.tokenOf(c.id);
+    const name = esc(c.name || 'Unnamed');
+    const held = s.hand?.type === 'character' && s.hand.id === c.id;
+    return `<li class="person" draggable="true" data-drag="${esc(c.id)}"><span class="crest">${crest(c.cls, c.sp)}</span><div><b>${name}</b><small>${esc(x?.line ?? '')}</small>${x ? `<small class="dim">AC ${x.ac} · HP ${x.hp} · ${esc(speedText({ walk: x.speeds.walk ?? 0 }))} · passive Perception ${x.passive}</small>` : ''}<div class="mini">${button('hold', c.id, on ? 'Move' : 'Place', held, `aria-label="${on ? 'Move' : 'Place'} ${name}"`)}${on ? button('find', c.id, 'Show', null, `aria-label="Show ${name} on the map"`) : ''}<a href="../characters/?id=${esc(encodeURIComponent(c.id))}" aria-label="Sheet of ${name}">Sheet</a></div></div></li>`;
+  });
+  const waiting = s.characters.filter((c) => !s.tokenOf(c.id)).length;
+  const words = p.search.toLowerCase().split(/\s+/).filter(Boolean);
+  const found = s.monsters.filter((m) => {
+    const text = `${m.name} ${m.type} ${m.size} cr${m.cr}`.toLowerCase();
+    return words.every((w) => text.includes(w));
+  });
+  const held = s.hand;
+  return `<h3>Characters</h3>${
+    rows.length
+      ? `<p class="dim">Press Place and then a square, or drag a row onto the map.</p><ul class="people">${rows.join('')}</ul>${waiting ? button('party', '', waiting === s.characters.length ? 'Place everyone' : `Place the other ${waiting}`, null, 'class="pri"') : '<p class="dim">Everyone is on the map.</p>'}`
+      : '<p>No characters are saved in this browser yet.</p>'
+  }<a class="btn" href="../characters/?new=1">New character</a>
+<h3>Monsters</h3>${
+    p.loading
+      ? '<p class="dim">Loading…</p>'
+      : `<label>Search ${s.monsters.length} monsters<input type="search" id="monster-search" data-i="monster-search" value="${esc(p.search)}" placeholder="Name, type or size"></label><div class="chips mons">${found
+          .slice(0, words.length ? 40 : 8)
+          .map((m) =>
+            button(
+              'monster',
+              m.id,
+              `${esc(m.name)}<small>${esc(m.size)} ${esc(m.type)}</small>`,
+              held?.type === 'monster' && held.id === m.id,
+            ),
+          )
+          .join('')}</div>${found.length ? '' : '<p class="dim">Nothing matches that search.</p>'}`
+  }
+<h3>Marker</h3><p class="dim">For anything else, such as a trap or a boat.</p><div class="row"><label>Name<input id="marker-text" data-i="marker-text" maxlength="80" value="${esc(s.markerText)}"></label>${button('marker', '', 'Place', held?.type === 'marker')}</div>`;
+}
+
+function encounterTab(s: Studio, p: Panel): string {
+  const list = s.encounters;
+  const e = list.find((x) => x.id === p.encounter) ?? list.find((x) => x.mapId === s.map.id) ?? list[0];
+  if (!e)
+    return '<h3>Encounter</h3><p>No encounters are saved in this browser yet. Build one with the encounter tool, then place it here.</p>';
+  const name = (id: string) =>
+    s.characters.find((c) => c.id === id)?.name || 'A character that is not saved here';
+  const linked = list.filter((x) => x.mapId === s.map.id);
+  const monster = (m: Encounter['monsters'][number]) =>
+    `${m.count} × ${m.changes?.name ?? m.monster?.name ?? s.findMonster(m.id)?.name ?? (p.loading ? '…' : 'unknown monster')}${m.round && m.round > 1 ? `, from round ${m.round}` : ''}`;
+  return `<h3>Encounter</h3><label>Saved encounter<select id="encounter" data-i="encounter">${list.map((x) => option(x.id, x.name, x === e)).join('')}</select></label>
+<h4>Party</h4><p>${esc(e.party.map(name).join(', ')) || 'Nobody yet.'}</p><h4>Monsters</h4><p>${esc(e.monsters.map(monster).join(', ')) || 'None yet.'}</p>
+${button('place-encounter', e.id, 'Place it on this map', null, 'class="pri"')}<p class="dim">The party starts at stairs up, if there are any, and the monsters about 60 ft. away. This replaces the characters and monsters on the map and links the encounter to it. Markers stay.</p>
+<h4>Linked to this map</h4>${linked.length ? `<ul class="plain" id="linked">${linked.map((x) => `<li>${esc(x.name)} ${button('unlink', x.id, 'Unlink', null, `aria-label="Unlink ${esc(x.name)}"`)}</li>`).join('')}</ul>` : '<p class="dim">Nothing yet.</p>'}`;
+}
+
+function mapTab(s: Studio, p: Panel): string {
+  const { map } = s;
+  const size = p.size ?? { w: map.width, h: map.height, from: 'end' as const };
+  const cut = p.size && lost(map, size.w, size.h, ...shift(map, size));
+  return `<h3>Size</h3><div class="row"><label>Squares across<input type="number" id="size-w" data-i="size" min="1" max="200" value="${size.w}"></label><label>Squares down<input type="number" id="size-h" data-i="size" min="1" max="200" value="${size.h}"></label></div><label>Add or take away<select id="size-from" data-i="size">${option('end', 'at the right and bottom', size.from === 'end')}${option('start', 'at the left and top', size.from === 'start')}${option('middle', 'evenly on all sides', size.from === 'middle')}</select></label>${cut?.length ? `<p class="warn" id="cut">This cuts off ${esc(cut.join(', '))}. Undo brings it back.</p>` : ''}${button('resize', '', cut?.length ? 'Cut it off' : 'Change the size', null, p.size && (size.w !== map.width || size.h !== map.height) ? '' : 'disabled')}
+<label>Feet for each square<input type="number" id="feet" data-i="feet" min="1" max="1000" value="${map.feetPerSquare}"></label><p class="dim">The map is ${map.width * map.feetPerSquare} × ${map.height * map.feetPerSquare} ft.</p>
+${check('grid', 'Show the grid', s.grid, 'data-i="grid"')}
+<h3>This map</h3><div class="chips">${button('duplicate', '', 'Duplicate')}${button('file', '', 'Save as a file')}${button('delete', '', p.sure ? 'Really delete?' : 'Delete')}</div>`;
+}
+/** How far everything moves when squares are added on some side. */
+export function shift(map: GameMap, size: NonNullable<Panel['size']>): [number, number] {
+  const [dx, dy] = [size.w - map.width, size.h - map.height];
+  return size.from === 'end'
+    ? [0, 0]
+    : size.from === 'start'
+      ? [dx, dy]
+      : [Math.trunc(dx / 2), Math.trunc(dy / 2)];
+}
+
+function exportTab(s: Studio, p: Panel): string {
+  const { map } = s;
+  const l = layout(map.width, map.height, p.paper, p.turn);
+  const n = l.sheets.length;
+  const first = l.sheets[0]!;
+  const wait = p.busy ? 'disabled' : '';
+  return `<h3>What to show</h3><div class="chips">${button('export-view', 'dm', 'Everything, for the DM', !p.exportPlayers)}${button('export-view', 'players', 'The players’ view', p.exportPlayers)}</div>${check('monsters', 'Show monsters and markers to players', s.showMonsters, 'data-i="monsters"')}${check('grid', 'Show the grid', s.grid, 'data-i="grid"')}
+<h3>Picture</h3><label>Pixels for each square<select id="png-size" data-i="png-size">${SIZES.map((x) => `<option value="${x}"${x === p.png ? ' selected' : ''}${tooLarge(map, x) ? ' disabled' : ''}>${x} (${map.width * x} × ${map.height * x})</option>`).join('')}</select></label>${button('png', '', 'Save PNG', null, `class="pri" ${wait}`)}
+<h3>Print to scale</h3><p>1 inch for each square.</p><div class="row"><label>Paper<select id="paper" data-i="paper">${Object.entries(
+    PAPER,
+  )
+    .map(([k, x]) => option(k, x.name, k === p.paper))
+    .join(
+      '',
+    )}</select></label><label>Turned<select id="turn" data-i="turn">${option('auto', 'whichever needs less paper', p.turn === 'auto')}${option('portrait', 'upright', p.turn === 'portrait')}${option('landscape', 'sideways', p.turn === 'landscape')}</select></label></div>
+<p id="sheets"><b>${n} ${n === 1 ? 'sheet' : 'sheets'}</b>${n > 1 ? `, ${l.cols} across and ${l.rows} down` : ''}, up to ${first.w} × ${first.h} squares on each.</p><canvas id="sheet-view" width="600" height="10" role="img" aria-label="How the sheets cover the map"></canvas>
+${n > MOST_SHEETS ? `<p class="warn">That is more than ${MOST_SHEETS} sheets. Choose larger paper, or make a smaller copy of the map.</p>` : ''}${button('print', '', 'Print', null, `class="pri" ${wait || (n > MOST_SHEETS ? 'disabled' : '')}`)}<p class="dim">In the print window choose “Actual size” or 100%, not “Fit to page”. Cut along the edge of the squares: ${MARGIN} in. is left free around them.</p><p role="status" id="busy">${esc(p.busy)}</p>`;
+}
+
+const TABS: [Tab, string][] = [
+  ['draw', 'Draw'],
+  ['people', 'Characters'],
+  ['encounter', 'Encounter'],
+  ['map', 'Map'],
+  ['export', 'Export'],
+];
+export function side(s: Studio, p: Panel): string {
+  if (s.players)
+    return `<div id="panel"><h3>Players’ view</h3><p>Secret doors look like wall and secret labels are hidden. Nothing can be changed here, so this view is safe to share.</p>${check('monsters', 'Show monsters and markers to players', s.showMonsters, 'data-i="monsters"')}${check('grid', 'Show the grid', s.grid, 'data-i="grid"')}<div class="chips">${button('png', '', 'Save PNG', null, p.busy ? 'disabled' : '')}</div><p role="status" id="busy">${esc(p.busy)}</p>${s.tool === 'area' ? draw(s) : ''}</div>`;
+  const body = { draw, people, encounter: encounterTab, map: mapTab, export: exportTab }[p.tab](s, p);
+  return `${picked(s)}<div role="tablist" id="tabs" aria-label="Settings">${TABS.map(
+    ([k, n]) =>
+      `<button type="button" role="tab" id="tab-${k}" data-a="tab" data-v="${k}" aria-selected="${k === p.tab}" aria-controls="panel" tabindex="${k === p.tab ? 0 : -1}">${n}</button>`,
+  ).join('')}</div><div id="panel" role="tabpanel" aria-labelledby="tab-${p.tab}">${body}</div>`;
+}
+
+// ---- the first page ----------------------------------------------------------------------------------------
+
+export const GROUNDS = (now: string, blank: string): string =>
+  option('', blank, now === '') +
+  TERRAIN.flatMap((g) => g.list)
+    .filter((t) => !['pit', 'lava', 'deep'].includes(t.key))
+    .map((t) => option(t.key, terrainName(t.key), now === t.key))
+    .join('');
+export function start(maps: GameMap[], seed: string): string {
+  const cards = maps
+    .map(
+      (m) =>
+        `<a class="card" href="?id=${esc(encodeURIComponent(m.id))}" data-a="open" data-v="${esc(m.id)}"><canvas data-thumb="${esc(m.id)}" width="320" height="200"></canvas><b>${esc(m.name)}</b><small>${m.width} × ${m.height} squares</small></a>`,
+    )
+    .join('');
+  const size = (id: string, name: string, value: number, min = 1) =>
+    `<label>${name}<input type="number" id="${id}" name="${id}" min="${min}" max="200" value="${value}" required></label>`;
+  return `<h1>Maps</h1><p>Draw battle maps, put your characters and monsters on them, and print them at 1 inch for each square.</p>
+${maps.length ? `<h2>Your maps</h2><div class="maps">${cards}</div>` : ''}
+<div class="two"><form id="new-map" class="grp"><h3>New map</h3><label>Name<input name="name" id="new-name" maxlength="120" placeholder="Unnamed map"></label><div class="row">${size('new-w', 'Squares across', 30)}${size('new-h', 'Squares down', 20)}<label>Feet for each square<input type="number" name="feet" id="new-feet" min="1" max="1000" value="5" required></label></div><label>Covered with<select name="ground" id="new-ground">${GROUNDS('', 'Blank paper')}</select></label><button class="pri">Make the map</button></form>
+<form id="new-dungeon" class="grp"><h3>Random dungeon</h3><p>Rooms, corridors and doors to start from. Every room can be reached.</p><div class="row">${size('dun-w', 'Squares across', 40, 15)}${size('dun-h', 'Squares down', 30, 15)}<label>Rooms<select id="dun-rooms">${option('few', 'Few', false)}${option('some', 'Some', true)}${option('many', 'Many', false)}</select></label></div><div class="row"><label>Floor<select id="dun-floor">${['stone', 'cobble', 'wood', 'dirt', 'sand'].map((k) => option(k, terrainName(k), k === 'stone')).join('')}</select></label><label>Around the rooms<select id="dun-around">${option('rock', 'Solid rock', true)}${option('', 'Blank paper, saves ink', false)}</select></label></div>${check('dun-secrets', 'Some secret doors', true)}${check('dun-furnish', 'Pillars, pools and chests', true)}<div class="row"><label>Seed<input id="dun-seed" maxlength="60" value="${esc(seed)}"></label><button type="button" data-a="seed">Another</button></div><p class="dim">The same seed and settings give the same dungeon.</p><button class="pri">Make the dungeon</button></form></div>
+<section class="grp"><h3>From a file</h3><label>Open a map file or a backup<input type="file" id="load" accept=".json,application/json"></label><p id="msg" role="status"></p></section>`;
+}

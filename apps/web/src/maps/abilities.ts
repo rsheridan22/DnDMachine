@@ -126,7 +126,7 @@ export function monsterAbilities(m: Monster): Ability[] {
         })(),
       });
     // A Gelatinous Cube is not an area.
-    const text = a.text.replaceAll(m.name, '');
+    const text = m.name.split(' ').reduce((t, word) => t.replaceAll(word, ''), a.text);
     const { areas, unread } = readAreas(text);
     if (!areas.length && !unread) return;
     const burst = areas.some((s) => s.kind === 'sphere' || s.kind === 'cylinder' || s.kind === 'cube');
