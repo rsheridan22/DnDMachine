@@ -7,7 +7,7 @@ const saved = <T = any>(page: Page, kind: string): Promise<T[]> =>
   page.evaluate(
     (k) =>
       new Promise<any[]>((ok, no) => {
-        const q = indexedDB.open('dndmachine', 1);
+        const q = indexedDB.open('dndmachine');
         q.onerror = () => no(q.error);
         q.onsuccess = () => {
           const all = q.result.transaction(k).objectStore(k).getAll();
@@ -271,7 +271,7 @@ test('the party goes on the map with the numbers of the character page', async (
   await page.evaluate(
     () =>
       new Promise<void>((ok) => {
-        const q = indexedDB.open('dndmachine', 1);
+        const q = indexedDB.open('dndmachine');
         q.onsuccess = () => {
           const tx = q.result.transaction('characters', 'readwrite');
           tx.objectStore('characters').delete('testwarlock');
@@ -339,7 +339,7 @@ test('an encounter is placed and linked', async ({ page }) => {
   await page.evaluate(
     () =>
       new Promise<void>((ok) => {
-        const q = indexedDB.open('dndmachine', 1);
+        const q = indexedDB.open('dndmachine');
         q.onsuccess = () => {
           const tx = q.result.transaction('encounters', 'readwrite');
           tx.objectStore('encounters').put({

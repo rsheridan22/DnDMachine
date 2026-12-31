@@ -63,7 +63,15 @@ Order if they can't all run at once: encounters, items, maps.
 
 Done: one menu on every page, encounters placed on a map with later arrivals labelled by round, and a build that runs as a single claude.ai artifact.
 
-Next: track initiative and hit points during play, and group everything into a campaign.
+Done: running a fight on the map. It is a record of its own (`Fight` in core, rules in `apps/web/src/maps/fight.ts`), so the map's Undo never changes hit points.
+
+Next: group everything into a campaign.
+
+### Known limits of a fight
+
+- Attacks, saves and damage are rolled at the table. The app keeps the numbers.
+- Cover, opportunity attacks and legendary actions are not tracked.
+- The players' view is on the same screen. It does not follow along on another device.
 
 ## Rules for the agents
 

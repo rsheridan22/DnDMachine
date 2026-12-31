@@ -3,6 +3,7 @@ import {
   ABILITIES,
   type Ability,
   type Encounter,
+  type Fight,
   type GameMap,
   type Monster,
   type MonsterAction,
@@ -190,5 +191,62 @@ export function readMap(input: unknown): GameMap {
         ? { ref: { type: t.ref.type, id: text(t.ref.id, 100) } }
         : {}),
     })),
+  };
+}
+
+export function readFight(input: unknown): Fight | null {
+  const x = obj(input);
+  if (!text(x.mapId, 80)) return null;
+  const seen = new Set<string>();
+  return {
+    id: id(x.id, 'fight'),
+    v: 1,
+    source: 'homebrew',
+    name: text(x.name, 120).trim() || 'Fight',
+    mapId: text(x.mapId, 80),
+    ...(text(x.encounterId, 80) ? { encounterId: text(x.encounterId, 80) } : {}),
+    round: int(x.round, 0, 9999, 0),
+    turn: text(x.turn, 80),
+    ...(x.start && typeof x.start === 'object'
+      ? { start: { x: num(x.start.x, 0, MAP_MAX, 0), y: num(x.start.y, 0, MAP_MAX, 0) } }
+      : {}),
+    ...(x.dash ? { dash: true } : {}),
+    ...(['party', 'foes'].includes(x.surprised) ? { surprised: x.surprised } : {}),
+    fighters: list(x.fighters, 500).flatMap((f) => {
+      const key = text(f?.id, 80);
+      if (!key || seen.has(key)) return [];
+      seen.add(key);
+      const max = int(f.max, 0, 5000, 0);
+      return [
+        {
+          id: key,
+          name: text(f.name, 120),
+          side: f.side === 'party' ? ('party' as const) : ('foes' as const),
+          initiative: Number.isFinite(f.initiative) ? num(f.initiative, -100, 100, 0) : null,
+          bonus: int(f.bonus, -20, 40, 0),
+          ac: int(f.ac, 0, 60, 10),
+          hp: int(f.hp, 0, max, max),
+          max,
+          temp: int(f.temp, 0, 5000, 0),
+          xp: int(f.xp, 0, 1_000_000, 0),
+          conditions: list(f.conditions, 30).flatMap((c) =>
+            text(c?.name, 60)
+              ? [
+                  {
+                    name: text(c.name, 60),
+                    ...(c.rounds > 0 ? { rounds: int(c.rounds, 1, 999, 1) } : {}),
+                    ...(c.level > 0 ? { level: int(c.level, 1, 6, 1) } : {}),
+                  },
+                ]
+              : [],
+          ),
+          ...(f.round > 1 ? { round: int(f.round, 1, 999, 1) } : {}),
+          ...(f.deaths ? { deaths: { ok: int(f.deaths.ok, 0, 3, 0), bad: int(f.deaths.bad, 0, 3, 0) } } : {}),
+          ...(f.dead ? { dead: true } : {}),
+          ...(f.reacted ? { reacted: true } : {}),
+        },
+      ];
+    }),
+    log: list(x.log, 300).map((l) => text(l, 300)),
   };
 }

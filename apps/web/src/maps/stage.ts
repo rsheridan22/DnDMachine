@@ -87,6 +87,15 @@ export class Stage {
     Object.assign(this.view, { x, y });
     this.hold();
   }
+  /** Zoom in until this part of the map fills the view. It never zooms out further than the whole map. */
+  frame(x: number, y: number, w: number, h: number): void {
+    this.fit();
+    const scale = Math.min(70, Math.max(this.view.scale, Math.min(this.size.w / w, this.size.h / h)));
+    if (scale === this.view.scale) return;
+    this.view.scale = scale;
+    this.show({ x: x + w / 2, y: y + h / 2 }, true);
+    this.redraw();
+  }
   /** The map can't be moved out of sight. */
   private hold(): void {
     this.moved = true;

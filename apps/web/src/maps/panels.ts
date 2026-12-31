@@ -7,6 +7,7 @@ import type { Ability } from './abilities.ts';
 import { GRID_RULE, shapeName } from './areas.ts';
 import { ABILITY, signed, speedText, type Creature } from './creature.ts';
 import { initials, tokenColour } from './draw.ts';
+import { areaDamage, fightCard, fightTab, startFight, type Hit } from './fight-panel.ts';
 import { lost, PROPS, propOf, readSquare, TERRAIN, terrainName } from './model.ts';
 import { layout, MARGIN, PAPER, type Paper, type Turn } from './paging.ts';
 import { MOST_SHEETS, SIZES, tooLarge } from './share.ts';
@@ -28,6 +29,8 @@ export interface Panel {
   turn: Turn;
   busy: string;
   loading: boolean;
+  /** The fight has a form for damage, shared by one creature and an area. */
+  hit: Hit;
 }
 
 export const button = (
@@ -38,9 +41,9 @@ export const button = (
   extra = '',
 ): string =>
   `<button type="button" id="${a}-${esc(String(v).replace(/[^\w-]/g, '_'))}" data-a="${a}" data-v="${esc(v)}"${pressed === null ? '' : ` aria-pressed="${pressed}"`} ${extra}>${body}</button>`;
-const option = (v: unknown, text: string, on: boolean) =>
+export const option = (v: unknown, text: string, on: boolean) =>
   `<option value="${esc(v)}"${on ? ' selected' : ''}>${esc(text)}</option>`;
-const check = (id: string, text: string, on: boolean, extra = '') =>
+export const check = (id: string, text: string, on: boolean, extra = '') =>
   `<label class="tick"><input type="checkbox" id="${id}"${on ? ' checked' : ''} ${extra}> ${esc(text)}</label>`;
 
 export function toolbar(s: Studio): string {
@@ -85,7 +88,7 @@ function numbers(c: Creature): string {
 <p><b>Speed</b> <span data-n="speed">${esc(speedText(c.speeds))}</span>${c.darkvision ? ` <b>Darkvision</b> ${c.darkvision} ft.` : ''}</p><p class="saves"><b>Saves</b> ${saves}</p>`;
 }
 
-function abilityList(s: Studio, list: Ability[]): string {
+function abilityList(s: Studio, p: Panel, list: Ability[]): string {
   if (!list.length) return '';
   const groups = [...new Set(list.map((a) => a.group))];
   const a = s.ability;
@@ -95,7 +98,7 @@ function abilityList(s: Studio, list: Ability[]): string {
     : a.unread
       ? `<p class="warn">The size of this area could not be read from its text. Set it by hand with the Area tool. ${button('tool', 'area', 'Use the Area tool')}</p>`
       : area
-        ? `<div class="caught" id="caught"><p><b>In the area (${area.squares.size} squares):</b> ${esc(area.hit.map((t) => t.label || 'a token').join(', ')) || 'nobody'}</p>${area.far ? '<p><b>Out of range.</b></p>' : ''}${a.range === null ? '<p>The range could not be read, so check it yourself.</p>' : ''}</div>`
+        ? `<div class="caught" id="caught"><p><b>In the area (${area.squares.size} squares):</b> ${esc(area.hit.map((t) => t.label || 'a token').join(', ')) || 'nobody'}</p>${area.far ? '<p><b>Out of range.</b></p>' : ''}${a.range === null ? '<p>The range could not be read, so check it yourself.</p>' : ''}</div>${areaDamage(s, p.hit)}`
         : `<div class="caught" id="caught"><p><b>In range and in line:</b> ${esc(inRange(s)) || 'nobody'}</p></div>`;
   return `<h4>Reach, range and area</h4>${now}${a ? button('ability', '', 'Stop showing it') : ''}${groups
     .map(
@@ -132,9 +135,13 @@ const inRange = (s: Studio): string => {
     .join(', ');
 };
 
-function tokenCard(s: Studio): string {
+function tokenCard(s: Studio, p: Panel): string {
   const t = s.token!;
-  const c = s.creature(t.ref);
+  const f = s.fighter(t.id);
+  const base = s.creature(t.ref);
+  // An encounter can change a monster's numbers.
+  const c = base && f?.max ? { ...base, ac: f.ac, hp: f.max } : base;
+  const speeds = s.speeds(t);
   const player = t.ref?.type === 'character';
   const saved = player ? s.characters.find((x) => x.id === t.ref!.id) : undefined;
   const face = saved
@@ -156,7 +163,7 @@ function tokenCard(s: Studio): string {
   if (c) {
     const modes = (['walk', 'fly'] as const).filter((m) => c.speeds[m]);
     play = `<h4>Move this turn</h4><div class="chips">${button('mode', 'off', 'Hide', s.mode === 'off')}${modes
-      .map((m) => button('mode', m, `${m === 'walk' ? 'Walk' : 'Fly'} ${c.speeds[m]} ft.`, s.mode === m))
+      .map((m) => button('mode', m, `${m === 'walk' ? 'Walk' : 'Fly'} ${speeds[m]} ft.`, s.mode === m))
       .join(
         '',
       )}</div><p class="dim small">Rubble, mud, snow, ice and shallow water cost double, and so does deep water without a swimming speed. Walls and shut doors stop it. It can pass its own side but not the other.</p>`;
@@ -169,7 +176,7 @@ function tokenCard(s: Studio): string {
       ? `<div class="caught" id="in-sight"><p><b>Seen:</b> ${names(look.yes)}</p><p><b>Not seen:</b> ${names(look.no)}</p></div><p class="dim small">Shaded squares can’t be seen. A square is seen when a line from the middle of the token’s square to its middle is free. Walls, shut doors and solid rock block it.</p>`
       : ''
   }`;
-  return `${head}${missing}${c ? numbers(c) : ''}${links}${edit}${play}${abilityList(s, s.abilities(t.ref))}${
+  return `${head}${missing}${f ? fightCard(s, f, p.hit) : ''}${c ? numbers(c) : ''}${links}${edit}${play}${abilityList(s, p, s.abilities(t.ref))}${
     c?.attacks.length
       ? `<details data-d="attacks"><summary>${c.type === 'character' ? 'Attacks' : 'Actions'}</summary><ul class="plain" id="attacks">${c.attacks.map((a) => `<li><b>${esc(a.name)}</b> ${esc(a.text)}</li>`).join('')}</ul></details>`
       : ''
@@ -182,11 +189,11 @@ const DOORS = [
   ['locked', 'Locked'],
   ['secret', 'Secret'],
 ] as const;
-export function picked(s: Studio): string {
+export function picked(s: Studio, panel: Panel): string {
   const p = s.picked;
   if (!p || s.players) return '';
   let body = '';
-  if (p.kind === 'token' && s.token) body = tokenCard(s);
+  if (p.kind === 'token' && s.token) body = tokenCard(s, panel);
   else if (p.kind === 'label') {
     const l = s.map.labels[p.at];
     if (l)
@@ -210,7 +217,7 @@ export function picked(s: Studio): string {
 
 // ---- the tabs ----------------------------------------------------------------------------------------------
 
-function draw(s: Studio): string {
+function draw(s: Studio, p: Panel): string {
   const { tool } = s;
   const grounds = `<div class="swatches">${TERRAIN.map(
     (g) =>
@@ -259,7 +266,7 @@ function draw(s: Studio): string {
         .map(([k, n]) => button('area-kind', k, n, s.areaKind === k))
         .join(
           '',
-        )}</div>${s.area ? `<div class="caught" id="caught"><p><b>${esc(s.area.text)}</b></p><p>In it: ${esc(s.area.hit.map((t) => t.label || 'a token').join(', ')) || 'nobody'}</p></div>` : ''}<p class="dim small">${GRID_RULE}</p>`;
+        )}</div>${s.area ? `<div class="caught" id="caught"><p><b>${esc(s.area.text)}</b></p><p>In it: ${esc(s.area.hit.map((t) => t.label || 'a token').join(', ')) || 'nobody'}</p></div>${s.players ? '' : areaDamage(s, p.hit)}` : ''}<p class="dim small">${GRID_RULE}</p>`;
     case 'token':
       return `${title}${button('tab', 'people', 'Choose who')}`;
     default:
@@ -306,18 +313,22 @@ function people(s: Studio, p: Panel): string {
 }
 
 function encounterTab(s: Studio, p: Panel): string {
+  if (s.fight) return fightTab(s, s.fight, p.sure);
   const list = s.encounters;
   const e = list.find((x) => x.id === p.encounter) ?? list.find((x) => x.mapId === s.map.id) ?? list[0];
   if (!e)
-    return '<h3>Encounter</h3><p>You have no saved encounters yet. Build one with the encounter tool, then place it here.</p>';
-  const name = (id: string) =>
-    s.characters.find((c) => c.id === id)?.name || 'A character that is not saved here';
+    return (
+      '<h3>Encounter</h3><p>You have no saved encounters yet. Build one with the encounter tool, then place it here.</p>' +
+      startFight(s, p.loading)
+    );
+  const name = (id: string) => s.person(id)?.name || 'A character that is not saved here';
   const linked = list.filter((x) => x.mapId === s.map.id);
   const monster = (m: Encounter['monsters'][number]) =>
     `${m.count} × ${m.changes?.name ?? m.monster?.name ?? s.findMonster(m.id)?.name ?? (p.loading ? '…' : 'unknown monster')}${m.round && m.round > 1 ? `, from round ${m.round}` : ''}`;
   return `<h3>Encounter</h3><label>Saved encounter<select id="encounter" data-i="encounter">${list.map((x) => option(x.id, x.name, x === e)).join('')}</select></label>
 <h4>Party</h4><p>${esc(e.party.map(name).join(', ')) || 'Nobody yet.'}</p><h4>Monsters</h4><p>${esc(e.monsters.map(monster).join(', ')) || 'None yet.'}</p>
 ${button('place-encounter', e.id, 'Place it on this map', null, 'class="pri"')}<p class="dim">The party starts at stairs up, if there are any, and the monsters about 60 ft. away. This replaces the characters and monsters on the map and links the encounter to it. Markers stay.</p>
+${startFight(s, p.loading)}
 <h4>Linked to this map</h4>${linked.length ? `<ul class="plain" id="linked">${linked.map((x) => `<li>${esc(x.name)} ${button('unlink', x.id, 'Unlink', null, `aria-label="Unlink ${esc(x.name)}"`)}</li>`).join('')}</ul>` : '<p class="dim">Nothing yet.</p>'}`;
 }
 
@@ -368,12 +379,12 @@ const TABS: [Tab, string][] = [
 ];
 export function side(s: Studio, p: Panel): string {
   if (s.players)
-    return `<div id="panel"><h3>Players’ view</h3><p>Secret doors look like wall and secret labels are hidden. Rooms that can only be reached through a secret door are left out, going by where the characters stand. When players find a door, change it to an ordinary one. Nothing can be changed here, so this view is safe to share.</p>${check('monsters', 'Show monsters and markers to players', s.showMonsters, 'data-i="monsters"')}${check('grid', 'Show the grid', s.grid, 'data-i="grid"')}<div class="chips">${button('png', '', 'Save PNG', null, p.busy ? 'disabled' : '')}</div><p role="status" id="busy">${esc(p.busy)}</p>${s.tool === 'area' ? draw(s) : ''}</div>`;
+    return `<div id="panel"><h3>Players’ view</h3><p>Secret doors look like wall and secret labels are hidden. Rooms that can only be reached through a secret door are left out, going by where the characters stand. When players find a door, change it to an ordinary one. Nothing can be changed here, so this view is safe to share.</p>${check('monsters', 'Show monsters and markers to players', s.showMonsters, 'data-i="monsters"')}${check('grid', 'Show the grid', s.grid, 'data-i="grid"')}<div class="chips">${button('png', '', 'Save PNG', null, p.busy ? 'disabled' : '')}</div><p role="status" id="busy">${esc(p.busy)}</p>${s.tool === 'area' ? draw(s, p) : ''}</div>`;
   const body = { draw, people, encounter: encounterTab, map: mapTab, export: exportTab }[p.tab](s, p);
-  return `${picked(s)}<div role="tablist" id="tabs" aria-label="Settings">${TABS.map(
-    ([k, n]) =>
-      `<button type="button" role="tab" id="tab-${k}" data-a="tab" data-v="${k}" aria-selected="${k === p.tab}" aria-controls="panel" tabindex="${k === p.tab ? 0 : -1}">${n}</button>`,
-  ).join('')}</div><div id="panel" role="tabpanel" aria-labelledby="tab-${p.tab}">${body}</div>`;
+  return `${picked(s, p)}<div role="tablist" id="tabs" aria-label="Settings">${TABS.map(([k, name]) => {
+    const n = k === 'encounter' && s.fight ? 'Fight' : name;
+    return `<button type="button" role="tab" id="tab-${k}" data-a="tab" data-v="${k}" aria-selected="${k === p.tab}" aria-controls="panel" tabindex="${k === p.tab ? 0 : -1}">${n}</button>`;
+  }).join('')}</div><div id="panel" role="tabpanel" aria-labelledby="tab-${p.tab}">${body}</div>`;
 }
 
 // ---- the first page ----------------------------------------------------------------------------------------
