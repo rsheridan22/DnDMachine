@@ -1,0 +1,524 @@
+[
+ {
+  "id": "myaea7n0rn634",
+  "t": 1798650862380,
+  "name": "Vilhemma",
+  "cls": "wizard",
+  "lvl": 5,
+  "own": "",
+  "c2": "",
+  "l2": 1,
+  "own2": "",
+  "bg": "Sage",
+  "sp": "Gnome",
+  "lin": "Rock Gnome",
+  "size": "Small",
+  "met": "std",
+  "base": {
+   "str": 8,
+   "dex": 12,
+   "con": 13,
+   "int": 15,
+   "wis": 14,
+   "cha": 10
+  },
+  "bm": "21",
+  "b2": "int",
+  "b1": "wis",
+  "adv": {
+   "4": {
+    "f": "Ability Score Improvement",
+    "a": "int",
+    "b": "wis"
+   }
+  },
+  "p": {
+   "la": [
+    "int"
+   ],
+   "sk": [
+    "Insight",
+    "Investigation"
+   ],
+   "sch": [
+    "Investigation"
+   ],
+   "lg": [
+    "Gnomish",
+    "Goblin"
+   ],
+   "ct": [
+    "Acid Splash",
+    "Minor Illusion",
+    "Mage Hand",
+    "Shocking Grasp"
+   ],
+   "m0b": [
+    "Light"
+   ],
+   "m1b": [
+    "Chromatic Orb"
+   ],
+   "sb": [
+    "Chromatic Orb",
+    "Detect Magic",
+    "Disguise Self",
+    "Hideous Laughter",
+    "Web",
+    "Invisibility",
+    "Maximilian's Earthen Grasp",
+    "Fly",
+    "Dispel Magic"
+   ],
+   "pr": [
+    "Detect Magic",
+    "Disguise Self",
+    "Hideous Laughter",
+    "Web",
+    "Invisibility",
+    "Maximilian's Earthen Grasp",
+    "Fly",
+    "Dispel Magic"
+   ]
+  },
+  "pk": 1,
+  "bpk": 1,
+  "items": [
+   {
+    "n": "Padded Armor",
+    "q": 1,
+    "free": 1
+   },
+   {
+    "n": "Dagger",
+    "q": 2,
+    "free": 1
+   },
+   {
+    "n": "Quarterstaff",
+    "q": 1,
+    "free": 1
+   },
+   {
+    "n": "Spellbook",
+    "q": 1,
+    "free": 1
+   },
+   {
+    "n": "Parchment",
+    "q": 18,
+    "free": 1
+   },
+   {
+    "n": "Backpack",
+    "q": 1,
+    "free": 1
+   },
+   {
+    "n": "Calligrapher's Supplies",
+    "q": 1,
+    "free": 1
+   },
+   {
+    "n": "Robe",
+    "q": 1,
+    "free": 1
+   },
+   {
+    "n": "Book",
+    "q": 2,
+    "free": 1
+   },
+   {
+    "n": "Oil",
+    "q": 10,
+    "free": 1
+   },
+   {
+    "n": "Tinderbox",
+    "q": 1,
+    "free": 1
+   },
+   {
+    "n": "Lamp",
+    "q": 1,
+    "free": 1
+   },
+   {
+    "n": "Ink Pen",
+    "q": 1,
+    "free": 1
+   },
+   {
+    "n": "Ink",
+    "q": 1,
+    "free": 1
+   }
+  ],
+  "armor": "Padded Armor",
+  "shield": 0,
+  "gp": -92,
+  "acx": 0,
+  "magic": [],
+  "cx": [],
+  "det": {
+   "al": "Lawful Good",
+   "age": "25",
+   "ht": "5'3\"",
+   "wt": "110 lb.",
+   "skin": "White",
+   "eyes": "Brown",
+   "hair": "Black",
+   "notes": "Gender: M"
+  },
+  "cs": {},
+  "cb": {},
+  "hp": null,
+  "tmp": 0,
+  "form": "",
+  "used": {},
+  "rolls": []
+ },
+ {
+  "id": "myaea7n3okg6k",
+  "t": 1798650862383,
+  "name": "Sir Frederick",
+  "cls": "paladin",
+  "lvl": 5,
+  "own": "",
+  "c2": "",
+  "l2": 1,
+  "own2": "",
+  "bg": "Custom",
+  "sp": "Human",
+  "lin": "",
+  "size": "Medium",
+  "met": "std",
+  "base": {
+   "str": 14,
+   "dex": 8,
+   "con": 13,
+   "int": 10,
+   "wis": 12,
+   "cha": 15
+  },
+  "bm": "111",
+  "b2": "",
+  "b1": "",
+  "adv": {
+   "4": {
+    "f": "Defense",
+    "a": "",
+    "b": ""
+   }
+  },
+  "p": {
+   "cba": [
+    "con",
+    "int",
+    "cha"
+   ],
+   "cbs": [
+    "History",
+    "Acrobatics"
+   ],
+   "hs": [
+    "Survival"
+   ],
+   "hf": [
+    "Alert"
+   ],
+   "sk": [
+    "Athletics",
+    "Persuasion"
+   ],
+   "fs": [
+    "Blessed Warrior"
+   ],
+   "fc": [
+    "Light",
+    "Thaumaturgy"
+   ],
+   "wm": [
+    "Shortsword",
+    "Whip"
+   ],
+   "lg": [
+    "Undercommon"
+   ],
+   "pr": [
+    "Heroism",
+    "Command",
+    "Locate Object",
+    "Bless",
+    "Cure Wounds",
+    "Lesser Restoration"
+   ],
+   "cbf": []
+  },
+  "pk": 1,
+  "bpk": 1,
+  "items": [
+   {
+    "n": "Whip",
+    "q": 1,
+    "free": 1,
+    "b": 1
+   },
+   {
+    "n": "Shield",
+    "q": 1,
+    "free": 1
+   },
+   {
+    "n": "Chain Mail",
+    "q": 1,
+    "free": 1
+   },
+   {
+    "n": "Dagger",
+    "q": 1,
+    "free": 1
+   },
+   {
+    "n": "Javelin",
+    "q": 6,
+    "free": 1
+   },
+   {
+    "n": "Clothes, Fine",
+    "q": 1,
+    "free": 1
+   },
+   {
+    "n": "Backpack",
+    "q": 1,
+    "free": 1
+   },
+   {
+    "n": "Emblem",
+    "q": 1,
+    "free": 1
+   },
+   {
+    "n": "Rations",
+    "q": 7,
+    "free": 1
+   },
+   {
+    "n": "Robe",
+    "q": 1,
+    "free": 1
+   },
+   {
+    "n": "Blanket",
+    "q": 1,
+    "free": 1
+   },
+   {
+    "n": "Tinderbox",
+    "q": 1,
+    "free": 1
+   },
+   {
+    "n": "Lamp",
+    "q": 1,
+    "free": 1
+   },
+   {
+    "n": "Holy Water",
+    "q": 1,
+    "free": 1
+   }
+  ],
+  "armor": "",
+  "shield": 2,
+  "gp": -107,
+  "acx": 0,
+  "magic": [],
+  "cx": [
+   {
+    "k": "Item",
+    "n": "Signet Ring",
+    "d": "1"
+   }
+  ],
+  "det": {
+   "al": "Lawful Good",
+   "age": "25",
+   "ht": "6'1\"",
+   "wt": "200 lb.",
+   "skin": "White",
+   "eyes": "Blue",
+   "hair": "Blonde",
+   "notes": "Gender: M",
+   "pers": "I take great pains to always look my best and follow the latest fashions.",
+   "ideal": "Noble Obligation. It is my duty to protect and care for the people beneath me. (Good)",
+   "bond": "The common folk must see me as a hero of the people.",
+   "flaw": "In fact, the world does revolve around me."
+  },
+  "cs": {},
+  "cb": {
+   "name": "Noble",
+   "tool": ""
+  },
+  "hp": null,
+  "tmp": 0,
+  "form": "",
+  "used": {},
+  "rolls": []
+ },
+ {
+  "id": "myaea7n50dp83",
+  "t": 1798650862385,
+  "name": "Delphine",
+  "cls": "monk",
+  "lvl": 5,
+  "own": "",
+  "c2": "",
+  "l2": 1,
+  "own2": "",
+  "bg": "Custom",
+  "sp": "Tiefling",
+  "lin": "Chthonic",
+  "size": "Medium",
+  "met": "std",
+  "base": {
+   "str": 13,
+   "dex": 15,
+   "con": 14,
+   "int": 8,
+   "wis": 12,
+   "cha": 10
+  },
+  "bm": "111",
+  "b2": "",
+  "b1": "",
+  "adv": {
+   "4": {
+    "f": "",
+    "a": "",
+    "b": ""
+   }
+  },
+  "p": {
+   "cba": [
+    "con",
+    "wis"
+   ],
+   "cbs": [
+    "History",
+    "Persuasion"
+   ],
+   "cbf": [
+    "Savage Attacker"
+   ],
+   "sk": [
+    "Acrobatics",
+    "Stealth"
+   ],
+   "tl": [
+    "Painter's Supplies"
+   ],
+   "lg": [
+    "Elvish",
+    "Gnomish"
+   ],
+   "la": [
+    "wis"
+   ]
+  },
+  "pk": 1,
+  "bpk": 1,
+  "items": [
+   {
+    "n": "Dagger",
+    "q": 5,
+    "free": 1
+   },
+   {
+    "n": "Spear",
+    "q": 1,
+    "free": 1
+   },
+   {
+    "n": "Clothes, Fine",
+    "q": 1,
+    "free": 1
+   },
+   {
+    "n": "Backpack",
+    "q": 1,
+    "free": 1
+   },
+   {
+    "n": "Jeweler's Tools",
+    "q": 1,
+    "free": 1
+   },
+   {
+    "n": "Oil",
+    "q": 2,
+    "free": 1
+   },
+   {
+    "n": "Rations",
+    "q": 10,
+    "free": 1
+   },
+   {
+    "n": "Rope",
+    "q": 1,
+    "free": 1
+   },
+   {
+    "n": "Bedroll",
+    "q": 1,
+    "free": 1
+   },
+   {
+    "n": "Tinderbox",
+    "q": 1,
+    "free": 1
+   },
+   {
+    "n": "Torch",
+    "q": 10,
+    "free": 1
+   },
+   {
+    "n": "Waterskin",
+    "q": 1,
+    "free": 1
+   }
+  ],
+  "armor": "",
+  "shield": 0,
+  "gp": -64,
+  "acx": 0,
+  "magic": [],
+  "cx": [
+   {
+    "k": "Item",
+    "n": "Signet Ring",
+    "d": "1"
+   },
+   {
+    "k": "Item",
+    "n": "Whistle-Stick",
+    "d": "1"
+   }
+  ],
+  "det": {},
+  "cs": {},
+  "cb": {
+   "name": "Noble",
+   "tool": ""
+  },
+  "hp": null,
+  "tmp": 0,
+  "form": "",
+  "used": {},
+  "rolls": []
+ }
+]

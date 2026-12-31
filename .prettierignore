@@ -1,0 +1,6 @@
+character-forge/
+packages/content/src/data/
+packages/core/test/golden.json
+packages/core/test/fixtures/
+dist/
+package-lock.json

@@ -1,0 +1,13 @@
+{
+  "name": "@dnd/core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./engine": "./src/engine/index.js"
+  },
+  "dependencies": {
+    "@dnd/content": "*"
+  }
+}

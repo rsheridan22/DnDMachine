@@ -1,4 +1,6 @@
-# DnDMachine: starting point
+# The original builder
+
+This describes `character-forge/`. The new app has replaced its magic items and monsters; see CLAUDE.md.
 
 Carried over from the "Character forge" artifact.
 

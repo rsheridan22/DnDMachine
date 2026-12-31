@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Characters · DnDMachine</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700;800&family=Grenze+Gotisch:wght@500;700&display=swap"
+    />
+    <link rel="stylesheet" href="../src/characters/builder.css" />
+  </head>
+  <body>
+    <header id="top">
+      <div class="wrap">
+        <div class="bar">
+          <strong><a href="../">DnDMachine</a></strong
+          ><span id="saved" role="status"></span><button id="b-roster">Characters</button
+          ><button id="b-new">New</button>
+        </div>
+        <div class="hero">
+          <div id="crest"></div>
+          <div class="who">
+            <h1 id="name">Characters</h1>
+            <p id="line"></p>
+            <div id="stats"></div>
+            <div class="acts">
+              <button id="b-fill">Fill in the rest</button><button id="b-rand">Surprise me</button
+              ><button id="b-undo" disabled>Undo</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </header>
+    <nav id="steps" aria-label="Steps"></nav>
+    <main id="main" class="wrap"></main>
+    <div id="roll" role="status" hidden></div>
+    <dialog id="dlg"></dialog>
+    <footer>
+      <div class="wrap">
+        <p>
+          This work includes material from the System Reference Document 5.2.1 (“SRD 5.2.1”) by Wizards of the
+          Coast LLC, available at <a href="https://www.dndbeyond.com/srd">https://www.dndbeyond.com/srd</a>.
+          The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License,
+          available at
+          <a href="https://creativecommons.org/licenses/by/4.0/legalcode"
+            >https://creativecommons.org/licenses/by/4.0/legalcode</a
+          >.
+        </p>
+        <p>
+          Changes: features and equipment are condensed into short original summaries, so check the SRD for
+          full wording. Spell rules quote the SRD, with “DM” in place of “GM” and stat blocks laid out again.
+          Monster stat blocks and magic item texts quote it too. Beast stat blocks quote the SRD, with your
+          own scores worked in. Structured data comes from the 5e-bits and Open5e databases. The two Artificer
+          classes and 39 of the spells are not part of the SRD: their numbers, feature names and spell lists
+          appear, with descriptions in our own words, so check your copy of the book. Unofficial; not
+          affiliated with or endorsed by Wizards of the Coast.
+        </p>
+      </div>
+    </footer>
+    <script type="module" src="../src/characters/builder.js"></script>
+  </body>
+</html>
