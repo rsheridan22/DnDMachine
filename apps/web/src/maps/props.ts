@@ -359,7 +359,210 @@ const DRAW: Record<string, (c: Ctx, plain: () => void) => void> = {
     );
   },
 };
-export const canDraw = (key: string): boolean => Object.hasOwn(DRAW, key);
+const INK = '#3a2414';
+const RED = '#b0492f';
+const WALL = '#efe0bd';
+const SLATE = '#5d6b7c';
+const shape = (c: Ctx, fill: string, ...p: number[]) => {
+  c.beginPath();
+  for (let i = 0; i < p.length; i += 2) c.lineTo(p[i]!, p[i + 1]!);
+  c.closePath();
+  c.fillStyle = fill;
+  c.fill();
+  c.stroke();
+};
+/** Signs on a continent are seen from the front, standing on `y`. */
+const house = (c: Ctx, x: number, y: number, w: number, h: number, roof = RED) => {
+  shape(c, WALL, x, y, x, y - h, x + w, y - h, x + w, y);
+  shape(c, roof, x - 0.03, y - h, x + w / 2, y - h - w * 0.62, x + w + 0.03, y - h);
+};
+const tower = (c: Ctx, x: number, y: number, w: number, h: number, roof = '') => {
+  shape(c, WALL, x, y, x, y - h, x + w, y - h, x + w, y);
+  if (roof) return shape(c, roof, x - 0.03, y - h, x + w / 2, y - h - w * 1.3, x + w + 0.03, y - h);
+  const t = w / 5;
+  c.fillStyle = WALL;
+  for (const k of [0, 2, 4]) {
+    c.fillRect(x + k * t, y - h - t, t, t);
+    c.strokeRect(x + k * t, y - h - t, t, t);
+  }
+};
+const SIGNS: typeof DRAW = {
+  city(c, plain) {
+    tower(c, 0.42, 0.62, 0.17, 0.42, RED);
+    plain();
+    house(c, 0.18, 0.64, 0.2, 0.2);
+    house(c, 0.64, 0.64, 0.19, 0.22, SLATE);
+    house(c, 0.32, 0.7, 0.15, 0.14, SLATE);
+    house(c, 0.53, 0.7, 0.15, 0.14);
+    tower(c, 0.06, 0.86, 0.14, 0.3);
+    tower(c, 0.8, 0.86, 0.14, 0.3);
+    shape(c, '#d6c49a', 0.2, 0.86, 0.2, 0.68, 0.8, 0.68, 0.8, 0.86);
+    shape(c, INK, 0.44, 0.86, 0.44, 0.76, 0.5, 0.72, 0.56, 0.76, 0.56, 0.86);
+  },
+  town(c, plain) {
+    tower(c, 0.44, 0.66, 0.15, 0.3, SLATE);
+    plain();
+    house(c, 0.18, 0.74, 0.25, 0.18);
+    house(c, 0.58, 0.74, 0.25, 0.18);
+    house(c, 0.36, 0.84, 0.28, 0.18);
+  },
+  village(c, plain) {
+    house(c, 0.22, 0.66, 0.26, 0.17);
+    plain();
+    house(c, 0.5, 0.78, 0.28, 0.18);
+  },
+  castle(c, plain) {
+    tower(c, 0.36, 0.7, 0.28, 0.48);
+    plain();
+    tower(c, 0.14, 0.82, 0.18, 0.4);
+    tower(c, 0.68, 0.82, 0.18, 0.4);
+    shape(c, '#d6c49a', 0.32, 0.82, 0.32, 0.56, 0.68, 0.56, 0.68, 0.82);
+    shape(c, INK, 0.43, 0.82, 0.43, 0.7, 0.5, 0.64, 0.57, 0.7, 0.57, 0.82);
+    c.beginPath();
+    c.moveTo(0.5, 0.16);
+    c.lineTo(0.5, 0.02);
+    c.stroke();
+    shape(c, RED, 0.5, 0.02, 0.66, 0.06, 0.5, 0.11);
+  },
+  port(c, plain) {
+    circle(c, 0.5, 0.5, 0.36, WALL, INK);
+    plain();
+    c.strokeStyle = '#24506a';
+    c.lineWidth = 0.065;
+    c.lineCap = 'round';
+    c.beginPath();
+    c.arc(0.5, 0.29, 0.055, 0, 7);
+    c.moveTo(0.5, 0.35);
+    c.lineTo(0.5, 0.72);
+    c.moveTo(0.39, 0.43);
+    c.lineTo(0.61, 0.43);
+    c.moveTo(0.3, 0.56);
+    c.quadraticCurveTo(0.33, 0.72, 0.5, 0.73);
+    c.quadraticCurveTo(0.67, 0.72, 0.7, 0.56);
+    c.stroke();
+  },
+  watch(c, plain) {
+    tower(c, 0.38, 0.84, 0.24, 0.52, SLATE);
+    plain();
+    shape(c, INK, 0.47, 0.84, 0.47, 0.72, 0.53, 0.72, 0.53, 0.84);
+    shape(c, INK, 0.47, 0.5, 0.47, 0.42, 0.53, 0.42, 0.53, 0.5);
+  },
+  shrine(c, plain) {
+    shape(c, WALL, 0.14, 0.42, 0.5, 0.2, 0.86, 0.42);
+    shape(c, WALL, 0.14, 0.82, 0.14, 0.75, 0.86, 0.75, 0.86, 0.82);
+    plain();
+    for (const x of [0.2, 0.38, 0.55, 0.72]) shape(c, WALL, x, 0.75, x, 0.42, x + 0.08, 0.42, x + 0.08, 0.75);
+  },
+  ruin(c, plain) {
+    shape(c, '#cfc3a8', 0.16, 0.82, 0.16, 0.36, 0.24, 0.42, 0.3, 0.32, 0.34, 0.56, 0.34, 0.82);
+    shape(c, '#cfc3a8', 0.62, 0.82, 0.62, 0.5, 0.7, 0.56, 0.76, 0.44, 0.82, 0.5, 0.82, 0.82);
+    plain();
+    for (const [x, y] of [
+      [0.43, 0.76],
+      [0.54, 0.79],
+    ] as const)
+      shape(c, '#b8ab90', x - 0.05, y + 0.05, x - 0.04, y - 0.03, x + 0.04, y - 0.04, x + 0.05, y + 0.05);
+  },
+  cave(c, plain) {
+    lump(c, 0.4, 21, 9, 0.16, '#6f6354', '#94866f', '#c0b294');
+    plain();
+    c.beginPath();
+    c.moveTo(0.32, 0.82);
+    c.quadraticCurveTo(0.34, 0.38, 0.52, 0.4);
+    c.quadraticCurveTo(0.7, 0.42, 0.7, 0.82);
+    c.closePath();
+    c.fillStyle = '#1b1210';
+    c.fill();
+    c.stroke();
+  },
+  lair(c, plain) {
+    circle(c, 0.5, 0.44, 0.27, '#f4ead2', INK);
+    shape(c, '#f4ead2', 0.38, 0.64, 0.38, 0.82, 0.62, 0.82, 0.62, 0.64);
+    plain();
+    c.fillStyle = '#f4ead2';
+    c.fillRect(0.4, 0.58, 0.2, 0.1);
+    circle(c, 0.4, 0.45, 0.075, INK);
+    circle(c, 0.6, 0.45, 0.075, INK);
+    shape(c, INK, 0.47, 0.6, 0.5, 0.54, 0.53, 0.6);
+    lines(c, INK, 0.03, [0.46, 0.68, 0.46, 0.8], [0.54, 0.68, 0.54, 0.8]);
+  },
+  camp(c, plain) {
+    shape(c, '#d8b777', 0.12, 0.8, 0.5, 0.24, 0.88, 0.8);
+    plain();
+    shape(c, INK, 0.38, 0.8, 0.5, 0.42, 0.62, 0.8);
+    lines(c, INK, 0.035, [0.44, 0.16, 0.5, 0.25], [0.56, 0.16, 0.5, 0.25]);
+  },
+};
+/** Things in the streets of a town, seen from above. */
+Object.assign(DRAW, {
+  well(c, plain) {
+    circle(c, 0.5, 0.5, 0.36, STONE, STONE_EDGE);
+    plain();
+    circle(c, 0.5, 0.5, 0.24, '#1f4453', STONE_EDGE);
+    lines(c, EDGE, 0.13, [0.1, 0.5, 0.9, 0.5]);
+    lines(c, WOOD_LIGHT, 0.08, [0.11, 0.5, 0.89, 0.5]);
+  },
+  stall(c, plain) {
+    box(c, 0.08, 0.16, 0.84, 0.66, 0.03, '#f0e6cf', EDGE);
+    plain();
+    c.fillStyle = '#b8452f';
+    for (const k of [0, 2, 4]) c.fillRect(0.1 + k * 0.16, 0.18, 0.16, 0.62);
+    c.fillStyle = 'rgba(30,10,10,.2)';
+    c.fillRect(0.1, 0.5, 0.8, 0.3);
+  },
+  keep(c, plain) {
+    circle(c, 0.5, 0.5, 0.56, STONE, STONE_EDGE);
+    plain();
+    c.strokeStyle = STONE_EDGE;
+    c.lineWidth = 0.1;
+    c.setLineDash([0.16, 0.13]);
+    c.beginPath();
+    c.arc(0.5, 0.5, 0.5, 0, 7);
+    c.stroke();
+    c.setLineDash([]);
+    circle(c, 0.5, 0.5, 0.36, '#867c70', STONE_EDGE);
+  },
+  cart(c, plain) {
+    for (const y of [0.16, 0.74]) box(c, 0.3, y, 0.36, 0.1, 0.03, '#2b1a0e');
+    box(c, 0.16, 0.26, 0.56, 0.48, 0.03, WOOD_LIGHT, EDGE);
+    plain();
+    lines(c, EDGE, 0.05, [0.72, 0.36, 0.96, 0.42], [0.72, 0.64, 0.96, 0.58]);
+    lines(c, 'rgba(60,30,10,.5)', 0.02, [0.18, 0.42, 0.7, 0.42], [0.18, 0.58, 0.7, 0.58]);
+    circle(c, 0.36, 0.44, 0.09, '#cfae63');
+    circle(c, 0.52, 0.56, 0.1, '#b98f4b');
+  },
+  boat(c, plain) {
+    const hull = (r: number, fill: string) => {
+      c.beginPath();
+      c.moveTo(0.5, 0.5 - r * 1.75);
+      c.quadraticCurveTo(0.5 + r * 1.15, 0.5 - r * 0.5, 0.5 + r * 0.72, 0.5 + r * 1.6);
+      c.lineTo(0.5 - r * 0.72, 0.5 + r * 1.6);
+      c.quadraticCurveTo(0.5 - r * 1.15, 0.5 - r * 0.5, 0.5, 0.5 - r * 1.75);
+      c.fillStyle = fill;
+      c.fill();
+    };
+    hull(0.28, EDGE);
+    plain();
+    hull(0.25, WOOD);
+    hull(0.19, '#5b3718');
+    lines(c, WOOD_LIGHT, 0.07, [0.36, 0.42, 0.64, 0.42], [0.35, 0.64, 0.65, 0.64]);
+  },
+  tent(c, plain) {
+    c.lineWidth = 0.03;
+    box(c, 0.1, 0.14, 0.8, 0.72, 0.02, '#c9a768', EDGE);
+    plain();
+    c.fillStyle = '#e0c48c';
+    c.fillRect(0.115, 0.155, 0.385, 0.69);
+    lines(c, EDGE, 0.035, [0.5, 0.06, 0.5, 0.94]);
+    shape(c, '#3a2414', 0.42, 0.86, 0.5, 0.62, 0.58, 0.86);
+  },
+  grave(c, plain) {
+    box(c, 0.3, 0.3, 0.4, 0.58, 0.05, 'rgba(74,54,34,.75)');
+    plain();
+    box(c, 0.28, 0.12, 0.44, 0.17, 0.06, STONE, STONE_EDGE);
+  },
+} satisfies typeof DRAW);
+export const canDraw = (key: string): boolean => Object.hasOwn(DRAW, key) || Object.hasOwn(SIGNS, key);
 
 /** Draw an object on the square at (x, y). The context must be scaled so that a square is 1 unit. */
 export function drawProp(ctx: Ctx, key: string, turn: number, x: number, y: number, px: number): void {
@@ -367,12 +570,18 @@ export function drawProp(ctx: Ctx, key: string, turn: number, x: number, y: numb
   ctx.save();
   ctx.translate(x + 0.5, y + 0.5);
   ctx.rotate((turn * Math.PI) / 2);
+  const sign = Object.hasOwn(SIGNS, key);
+  // Signs stand out a little beyond their square, or they could not be read on a whole continent.
+  if (sign) ctx.scale(1.55, 1.55);
+  ctx.lineWidth = 0.035;
+  ctx.strokeStyle = INK;
+  ctx.lineJoin = 'round';
   ctx.translate(-0.5, -0.5);
   // Shadows are given in pixels and do not turn with the object.
   ctx.shadowColor = 'rgba(10,6,12,.55)';
   ctx.shadowBlur = px * 0.13;
   ctx.shadowOffsetX = px * 0.05;
   ctx.shadowOffsetY = px * 0.07;
-  DRAW[key]!(ctx, () => (ctx.shadowColor = 'transparent'));
+  (sign ? SIGNS : DRAW)[key]!(ctx, () => (ctx.shadowColor = 'transparent'));
   ctx.restore();
 }

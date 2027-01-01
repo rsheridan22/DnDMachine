@@ -164,10 +164,11 @@ export function readMap(input: unknown): GameMap {
     id: id(x.id, 'map'),
     v: 1,
     source: 'homebrew',
+    ...(['town', 'continent'].includes(x.kind) ? { kind: x.kind } : {}),
     name: text(x.name, 120).trim() || 'Unnamed map',
     width,
     height,
-    feetPerSquare: num(x.feetPerSquare, 1, 1000, 5),
+    feetPerSquare: num(x.feetPerSquare, 1, x.kind === 'continent' ? 5280 * 1000 : 1000, 5),
     terrain,
     walls: list(x.walls, 20000).map((w) => ({
       x1: num(w?.x1, 0, width, 0),
@@ -181,7 +182,20 @@ export function readMap(input: unknown): GameMap {
       y: num(l?.y, 0, height, 0),
       text: text(l?.text, 300),
       ...(l?.secret ? { secret: true } : {}),
+      ...(l?.big ? { big: true } : {}),
+      ...(l?.to && typeof l.to === 'string' ? { to: text(l.to, 100) } : {}),
     })),
+    ...(Array.isArray(x.paths) && x.paths.length
+      ? {
+          paths: list(x.paths, 500).flatMap((p) => {
+            const points = list(p?.points, 4000).map((n, i) => num(n, 0, i % 2 ? height : width, 0));
+            if (points.length % 2) points.pop();
+            return ['river', 'road', 'border'].includes(p?.kind) && points.length >= 4
+              ? [{ kind: p.kind, points }]
+              : [];
+          }),
+        }
+      : {}),
     tokens: list(x.tokens, 500).map((t) => ({
       id: text(t?.id, 80) || newId('tok'),
       x: num(t?.x, 0, width, 0),
@@ -192,13 +206,16 @@ export function readMap(input: unknown): GameMap {
         ? { ref: { type: t.ref.type, id: text(t.ref.id, 100) } }
         : {}),
       ...(t?.hidden ? { hidden: true } : {}),
+      ...(t?.party ? { party: true } : {}),
       ...(t?.light > 0 ? { light: num(t.light, 5, 500, 40) } : {}),
     })),
     ...(x.fog && typeof x.fog === 'object'
       ? {
           fog: {
             seen: text(x.fog.seen, Math.ceil((width * height) / 4)).replace(/[^0-9a-f]/g, '0'),
-            sight: ['line', 'hand'].includes(x.fog.sight) ? x.fog.sight : int(x.fog.sight, 5, 1000, 60),
+            sight: ['line', 'hand'].includes(x.fog.sight)
+              ? x.fog.sight
+              : int(x.fog.sight, 5, 5280 * 10000, 60),
             ...(x.fog.dark ? { dark: true } : {}),
           },
         }

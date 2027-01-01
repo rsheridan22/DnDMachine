@@ -2,6 +2,8 @@
 // what makes undo simple. No page code.
 import { newId, type GameMap, type MapToken } from '@dnd/core';
 import { seenOf, writeSeen } from './fog.ts';
+import { TOWN_AND_LAND } from './kinds.ts';
+import { cutPaths } from './paths.ts';
 import { clearInside, edgesOf, mergeWalls, setLine, steps, type Wall } from './walls.ts';
 
 export interface Kind {
@@ -61,9 +63,14 @@ export const PROPS: (Kind & { turns?: boolean })[] = [
   { key: 'bush', name: 'Bush' },
   { key: 'boulder', name: 'Boulder' },
 ];
+const OTHERS = Object.values(TOWN_AND_LAND);
 export const terrainName = (key: string): string =>
-  key === '' ? 'Blank' : (TERRAIN.flatMap((g) => g.list).find((t) => t.key === key)?.name ?? 'Other ground');
-export const propOf = (key: string) => PROPS.find((p) => p.key === key);
+  key === ''
+    ? 'Blank'
+    : ([...TERRAIN, ...OTHERS.flatMap((o) => o.grounds)].flatMap((g) => g.list).find((t) => t.key === key)
+        ?.name ?? 'Other ground');
+export const propOf = (key: string) =>
+  [...PROPS, ...OTHERS.flatMap((o) => o.props)].find((p) => p.key === key);
 
 /**
  * One square of `terrain`: the ground, then "+" and an object if one stands there, then "@" and how many quarter
@@ -250,6 +257,14 @@ export function resize(map: GameMap, width: number, height: number, dx = 0, dy =
         return [{ ...w, x1: cut(x1, width), y1: cut(y1, height), x2: cut(x2, width), y2: cut(y2, height) }];
       }),
     ),
+    ...(map.paths
+      ? {
+          paths: cutPaths(
+            map.paths.map((p) => ({ ...p, points: p.points.map((n, i) => n + (i % 2 ? dy : dx)) })),
+            (x, y) => !out(x, y),
+          ),
+        }
+      : {}),
     labels: map.labels.map((l) => ({ ...l, x: l.x + dx, y: l.y + dy })).filter((l) => !out(l.x, l.y)),
     tokens: map.tokens
       .map((t) => ({ ...t, x: t.x + dx, y: t.y + dy }))
@@ -371,7 +386,8 @@ export function playerMap(all: GameMap, showMonsters: boolean): GameMap {
         return w.door === 'locked' ? { ...w, door: 'closed' } : w;
       }),
     ),
-    labels: map.labels.filter((l) => !l.secret),
-    tokens: map.tokens.filter((t) => !t.hidden && (showMonsters || t.ref?.type === 'character')),
+    // Which map a label opens is for the DM alone.
+    labels: map.labels.filter((l) => !l.secret).map(({ to: _, ...l }) => l),
+    tokens: map.tokens.filter((t) => !t.hidden && (showMonsters || t.party || t.ref?.type === 'character')),
   };
 }

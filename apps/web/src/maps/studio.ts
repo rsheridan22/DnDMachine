@@ -15,6 +15,9 @@ import { atPoint, characterAbilities, monsterAbilities, type Ability } from './a
 import { aim, byHand, caught, covered, shapeName, type Kind, type Placed } from './areas.ts';
 import { characterSize, fromCharacter, fromMonster, type Creature } from './creature.ts';
 import { drawLabel, drawToken, drawTop, labelBox } from './draw.ts';
+import { aboutOf, farText, kindOf, lengthText, type MapKind } from './kinds.ts';
+import { drawPath } from './land.ts';
+import { awayFrom, lengthOf, tidy, type Path } from './paths.ts';
 import { marksOf } from './fight-panel.ts';
 import { has, isWaiting, plainName, speedsNow } from './fight.ts';
 import {
@@ -41,20 +44,26 @@ import { drawProp } from './props.ts';
 import { reach, type Mode, type Reach } from './reach.ts';
 import { sees, sight } from './sight.ts';
 import { Stage } from './stage.ts';
-import { toolOf, type ToolId } from './tools.ts';
+import { helpOf, toolOf, toolsFor, type ToolId } from './tools.ts';
 import { edgesOf, nearestEdge, setLine, wallAt, type Door, type Line } from './walls.ts';
 
 export type Picked =
   | { kind: 'token'; id: string }
   | { kind: 'label'; at: number }
   | { kind: 'door'; line: Line }
-  | { kind: 'object'; at: number };
-export type Hand = { type: 'character'; id: string } | { type: 'monster'; id: string } | { type: 'marker' };
+  | { kind: 'object'; at: number }
+  | { kind: 'path'; at: number };
+export type Hand =
+  | { type: 'character'; id: string }
+  | { type: 'monster'; id: string }
+  | { type: 'marker' }
+  | { type: 'party' };
 export type Look = 'off' | 'line' | 'dark' | 'torch';
 
 type Gesture = { from: Point; to: Point } & (
   | { do: 'brush' | 'box' | 'fog' | 'room' | 'wall' | 'measure' | 'area' | 'aim' }
   | { do: 'erase'; what: string }
+  | { do: 'path'; points: Point[] }
   | { do: 'token'; token: MapToken; reach: Reach | null }
   | { do: 'label'; at: number }
   | { do: 'object'; at: number }
@@ -84,6 +93,7 @@ export class Studio {
   door: Door = 'closed';
   object = 'stairs-up';
   turn = 0;
+  path: Path['kind'] = 'river';
   hand: Hand | null = null;
   markerText = 'Marker';
   areaKind: 'cone' | 'line' | 'cube' | 'sphere' = 'cone';
@@ -97,6 +107,8 @@ export class Studio {
   startDark = false;
   characters: Character[] = [];
   encounters: Encounter[] = [];
+  /** All saved maps, for labels that open one. */
+  maps: GameMap[] = [];
   monsters: Monster[] = [];
   /** The fight being played on this map. main.ts changes and saves it. */
   fight: Fight | null = null;
@@ -138,7 +150,36 @@ export class Studio {
   get map(): GameMap {
     return this.history.now;
   }
+  get kind(): MapKind {
+    return kindOf(this.map);
+  }
+  /** How many squares a creature covers. Away from battle a token only says where somebody is. */
+  private space(size: string): number {
+    return this.map.kind ? 1 : M.sizeInSquares(size, this.map.feetPerSquare);
+  }
+  /** Straight from one square to another, in feet. */
+  private far(a: Point, b: Point): number {
+    const { map } = this;
+    return map.kind
+      ? Math.hypot(Math.floor(a.x) - Math.floor(b.x), Math.floor(a.y) - Math.floor(b.y)) * map.feetPerSquare
+      : squaresBetween(a, b) * map.feetPerSquare;
+  }
+  private farText(feet: number): string {
+    return this.map.kind ? farText(feet) : `${feet} ft.`;
+  }
+  /** "40 × 30 ft." */
+  private sizeText(w: number, h: number): string {
+    const f = this.map.feetPerSquare;
+    return this.map.kind ? `${lengthText(w * f)} × ${lengthText(h * f)}` : `${w * f} × ${h * f} ft.`;
+  }
   open(map: GameMap): void {
+    const about = aboutOf(kindOf(map));
+    const grounds = about?.grounds ?? M.TERRAIN;
+    if (!grounds.some((g) => g.list.some((t) => t.key === this.ground)))
+      this.ground = about ? (map.kind === 'town' ? 'cobble' : 'plains') : 'stone';
+    if (!(about?.props ?? M.PROPS).some((p) => p.key === this.object))
+      this.object = about?.prop ?? 'stairs-up';
+    this.hand = null;
     this.history = new History(map);
     this.gesture = this.draft = this.pointer = this.cursor = this.drawn = null;
     this.choose(null);
@@ -212,7 +253,7 @@ export class Studio {
   }
   /** Whether what it sees is seen by the party. A villain made as a character shows them nothing. */
   private scouts(t: MapToken): boolean {
-    return t.ref?.type === 'character' && !t.hidden && this.fighter(t.id)?.side !== 'foes';
+    return (!!t.party || t.ref?.type === 'character') && !t.hidden && this.fighter(t.id)?.side !== 'foes';
   }
   /** Cover the whole map, except what the characters see now. */
   startFog(): void {
@@ -220,9 +261,13 @@ export class Studio {
     const dark = fog ? fog.dark : this.startDark;
     const map: GameMap = {
       ...this.map,
-      fog: { seen: '', sight: fog?.sight ?? 'line', ...(dark ? { dark } : {}) },
+      fog: { seen: '', sight: fog?.sight ?? this.usualSight, ...(dark ? { dark } : {}) },
     };
     this.commit(explore(map, this.eyes(map), this.lights(map)));
+  }
+  /** Streets and rooms are seen in line. Over a continent the party knows what it passes. */
+  private get usualSight(): 'line' | number {
+    return this.kind === 'continent' ? 2 * this.map.feetPerSquare : 'line';
   }
   setFog(change: Partial<NonNullable<GameMap['fog']>>): void {
     if (!this.map.fog) return;
@@ -419,6 +464,7 @@ export class Studio {
 
   setTool(id: ToolId): void {
     if (this.players && !toolOf(id).safe) return;
+    if (!toolsFor(this.kind).some((t) => t.id === id)) return;
     if (this.gesture) this.cancel();
     this.tool = id;
     this.stage.panning = id === 'pan';
@@ -458,15 +504,17 @@ export class Studio {
   private keepPick(): void {
     const p = this.picked;
     if (!p) return;
-    const { tokens, labels, walls, terrain } = this.map;
+    const { tokens, labels, walls, terrain, paths } = this.map;
     const there =
-      p.kind === 'token'
-        ? tokens.some((t) => t.id === p.id)
-        : p.kind === 'label'
-          ? !!labels[p.at]
-          : p.kind === 'door'
-            ? walls.some((w) => w.door && sameLine(w, p.line))
-            : !!M.readSquare(terrain[p.at] ?? '').prop;
+      p.kind === 'path'
+        ? !!paths?.[p.at]
+        : p.kind === 'token'
+          ? tokens.some((t) => t.id === p.id)
+          : p.kind === 'label'
+            ? !!labels[p.at]
+            : p.kind === 'door'
+              ? walls.some((w) => w.door && sameLine(w, p.line))
+              : !!M.readSquare(terrain[p.at] ?? '').prop;
     if (!there) this.choose(null);
   }
   /** Find what is at a place: labels and tokens first, then doors, then objects. */
@@ -476,7 +524,7 @@ export class Studio {
     const ctx = this.stage.canvas.getContext('2d')!;
     ctx.save();
     const label = map.labels.findLastIndex((l) => {
-      const { w, h } = labelBox(ctx, l, scale, SMALL);
+      const { w, h } = labelBox(ctx, l, scale, SMALL, this.kind);
       return Math.abs(p.x - l.x) * scale <= w / 2 && Math.abs(p.y - l.y) * scale <= h / 2;
     });
     ctx.restore();
@@ -495,7 +543,23 @@ export class Studio {
     );
     if (door) return { kind: 'door', line: { x1: door.x1, y1: door.y1, x2: door.x2, y2: door.y2 } };
     const at = this.squareAt(p);
-    return at !== null && M.readSquare(map.terrain[at]!).prop ? { kind: 'object', at } : null;
+    if (at !== null && M.readSquare(map.terrain[at]!).prop) return { kind: 'object', at };
+    const path = this.pathAt(map, p);
+    return path < 0 ? null : { kind: 'path', at: path };
+  }
+  private pathAt(map: GameMap, p: Point): number {
+    const near = Math.max(0.25, 8 / this.stage.view.scale);
+    return (map.paths ?? []).findLastIndex((x) => awayFrom(x, p.x, p.y) <= near);
+  }
+  /** The ground and objects around a place. */
+  around(p: Point, far: number): string[] {
+    const { width, terrain } = this.map;
+    return terrain.filter(
+      (_, i) => Math.hypot((i % width) + 0.5 - p.x, Math.floor(i / width) + 0.5 - p.y) <= far,
+    );
+  }
+  riverNear(p: Point, far: number): boolean {
+    return !!this.map.paths?.some((x) => x.kind === 'river' && awayFrom(x, p.x, p.y) <= far);
   }
   private squareAt(p: Point): number | null {
     const [x, y] = [Math.floor(p.x), Math.floor(p.y)];
@@ -510,6 +574,7 @@ export class Studio {
     if (p.kind === 'token') this.commit({ ...map, tokens: map.tokens.filter((t) => t.id !== p.id) });
     if (p.kind === 'label') this.commit({ ...map, labels: map.labels.filter((_, i) => i !== p.at) });
     if (p.kind === 'door') this.commit({ ...map, walls: setLine(map.walls, p.line, 'wall') });
+    if (p.kind === 'path') this.commit({ ...map, paths: map.paths?.filter((_, i) => i !== p.at) });
     if (p.kind === 'object') this.commit(M.editSquares(map, [p.at], (s) => ({ ...s, prop: '', turn: 0 })));
     this.choose(null);
     this.update();
@@ -532,6 +597,13 @@ export class Studio {
       join,
     );
   }
+  changePath(at: number, kind: Path['kind']): void {
+    this.commit({ ...this.map, paths: this.map.paths?.map((p, i) => (i === at ? { ...p, kind } : p)) });
+  }
+  /** How long a road or river is, and how long it takes to walk along it. */
+  pathText(p: Path): string {
+    return farText(lengthOf(p.points) * this.map.feetPerSquare);
+  }
   turnObject(): void {
     if (this.picked?.kind === 'object')
       this.commit(M.editSquares(this.map, [this.picked.at], (s) => ({ ...s, turn: (s.turn + 1) % 4 })));
@@ -542,7 +614,10 @@ export class Studio {
   placeParty(ids: string[]): number {
     const list = this.characters
       .filter((c) => ids.includes(c.id) && !this.tokenOf(c.id))
-      .map((c) => characterToken(c, characterSize(c), this.map.feetPerSquare));
+      .map((c) => ({
+        ...characterToken(c, characterSize(c), this.map.feetPerSquare),
+        size: this.space(characterSize(c)),
+      }));
     const { w, h } = this.stage.size;
     const p = this.stage.place({ x: w / 2, y: h / 2 });
     const x = Math.min(this.map.width - 1, Math.max(0, Math.floor(p.x)));
@@ -583,7 +658,7 @@ export class Studio {
           ...g,
           do: 'token',
           token,
-          reach: speeds && reach(this.inPlay, this.from(token), speeds, mode),
+          reach: !map.kind && speeds ? reach(this.inPlay, this.from(token), speeds, mode) : null,
         };
       } else if (found?.kind === 'label') this.gesture = { ...g, do: 'label', at: found.at };
       else if (found?.kind === 'object') this.gesture = { ...g, do: 'object', at: found.at };
@@ -605,6 +680,9 @@ export class Studio {
       case 'area':
         this.gesture = { ...g, do: tool };
         this.drag(p);
+        break;
+      case 'path':
+        this.gesture = { ...g, do: 'path', points: [this.onMap(p)] };
         break;
       case 'erase': {
         const found = this.find(p);
@@ -659,17 +737,24 @@ export class Studio {
     let made: Omit<MapToken, 'x' | 'y'> | undefined;
     if (hand.type === 'character') {
       const c = this.characters.find((x) => x.id === hand.id);
-      made = this.tokenOf(hand.id) ?? (c && characterToken(c, characterSize(c), map.feetPerSquare));
+      made =
+        this.tokenOf(hand.id) ??
+        (c && {
+          ...characterToken(c, characterSize(c), map.feetPerSquare),
+          size: this.space(characterSize(c)),
+        });
     } else if (hand.type === 'monster') {
       const m = this.findMonster(hand.id);
       if (m)
         made = {
           id: newId('tok'),
-          size: M.sizeInSquares(m.size, map.feetPerSquare),
+          size: this.space(m.size),
           label: M.nextLabel(map.tokens, m.name),
           ref: { type: 'monster', id: m.id },
         };
-    } else
+    } else if (hand.type === 'party')
+      made = map.tokens.find((t) => t.party) ?? { id: newId('tok'), size: 1, label: 'Party', party: true };
+    else
       made = {
         id: newId('tok'),
         size: 1,
@@ -678,7 +763,7 @@ export class Studio {
     if (!made) return;
     const token = M.settle(map, { ...made, x: 0, y: 0 }, p.x - made.size / 2, p.y - made.size / 2);
     this.commit({ ...map, tokens: [...map.tokens.filter((t) => t.id !== token.id), token] });
-    if (hand.type === 'character') {
+    if (hand.type === 'character' || hand.type === 'party') {
       this.hand = null;
       this.tool = 'select';
       this.choose({ kind: 'token', id: token.id });
@@ -693,7 +778,19 @@ export class Studio {
     g.to = p;
     const { map } = this;
     const now = this.draft ?? map;
+    if (g.do === 'fog' && map.kind) {
+      this.draft = uncover(now, M.brush(map, from.x, from.y, p.x, p.y, this.size), !this.covering);
+      this.refresh();
+      return this.stage.redraw();
+    }
     switch (g.do) {
+      case 'path': {
+        const at = this.onMap(p);
+        const last = g.points.at(-1)!;
+        if (Math.hypot(at.x - last.x, at.y - last.y) >= 0.2) g.points.push(at);
+        this.hint(farText(lengthOf(tidy(g.points)) * map.feetPerSquare));
+        break;
+      }
       case 'brush':
         this.draft = M.paint(now, M.brush(map, from.x, from.y, p.x, p.y, this.size), this.ground);
         break;
@@ -707,6 +804,7 @@ export class Studio {
         const feet = g.reach?.cost[i];
         const speed = this.speeds(t)[this.mode === 'off' ? 'walk' : this.mode] ?? 0;
         if (t.x === g.token.x && t.y === g.token.y) this.say();
+        else if (map.kind) this.hint(farText(this.far(g.token, t)));
         else if (feet === undefined || feet === Infinity)
           this.hint(
             `${squaresBetween(g.token, t) * map.feetPerSquare} ft. in a straight line${g.reach ? ', with no way to walk there nearby' : ''}`,
@@ -731,8 +829,7 @@ export class Studio {
       case 'fog':
       case 'room': {
         const b = M.boxOf(map, g.from.x, g.from.y, p.x, p.y);
-        const f = map.feetPerSquare;
-        this.hint(`${b.w} × ${b.h} squares, ${b.w * f} × ${b.h * f} ft.`);
+        this.hint(`${b.w} × ${b.h} squares, ${this.sizeText(b.w, b.h)}`);
         break;
       }
       case 'wall': {
@@ -741,9 +838,8 @@ export class Studio {
         break;
       }
       case 'measure': {
-        const feet = squaresBetween(g.from, p) * map.feetPerSquare;
         this.drawn = { do: 'measure', from: g.from, to: p };
-        this.hint(`${feet} ft.`);
+        this.hint(this.farText(this.far(g.from, p)));
         break;
       }
       case 'area':
@@ -763,7 +859,13 @@ export class Studio {
     this.draft = null;
     if (g.do === 'box')
       this.commit(M.paint(map, M.inBox(map, M.boxOf(map, g.from.x, g.from.y, g.to.x, g.to.y)), this.ground));
-    else if (g.do === 'fog') {
+    else if (g.do === 'path') {
+      const points = tidy([...g.points, this.onMap(g.to)]);
+      if (lengthOf(points) >= 0.5)
+        this.commit({ ...map, paths: [...(map.paths ?? []), { kind: this.path, points }] });
+    } else if (g.do === 'fog' && map.kind) {
+      if (draft) this.commit(draft);
+    } else if (g.do === 'fog') {
       const b = M.boxOf(map, g.from.x, g.from.y, g.to.x, g.to.y);
       const at = this.squareAt(g.from);
       if (b.w > 1 || b.h > 1) this.fog(M.inBox(map, b));
@@ -815,6 +917,11 @@ export class Studio {
     return !!this.gesture;
   }
 
+  /** The same place, kept on the map. */
+  private onMap(p: Point): Point {
+    const { width, height } = this.map;
+    return { x: Math.min(width, Math.max(0, p.x)), y: Math.min(height, Math.max(0, p.y)) };
+  }
   /** A wall goes straight across or straight down, whichever the drag is nearer to. */
   private wallLine(a: Point, b: Point): Line {
     const { width, height } = this.map;
@@ -846,6 +953,9 @@ export class Studio {
           if (walls.length !== map.walls.length || JSON.stringify(walls) !== JSON.stringify(map.walls))
             map = { ...map, walls };
         }
+      } else if (what === 'path') {
+        const on = this.pathAt(map, p);
+        if (on >= 0) map = { ...map, paths: map.paths!.filter((_, i) => i !== on) };
       } else if (what === 'door') {
         const door = wallAt(
           map.walls.filter((w) => w.door),
@@ -944,7 +1054,7 @@ export class Studio {
     const t = this.token;
     const c = t && this.creature(t.ref);
     const { mode } = this;
-    if (!t || !c || mode === 'off' || this.ability) return null;
+    if (!t || !c || mode === 'off' || this.ability || this.map.kind) return null;
     // While a token is dragged, what counts is where it started.
     const from = this.from(this.gesture?.do === 'token' ? this.gesture.token : t);
     const speeds = this.speeds(t);
@@ -1037,7 +1147,7 @@ export class Studio {
         ? 'Point to aim, press to hold it there. Arrow keys aim too. Escape ends it.'
         : a
           ? 'The marked squares are in reach or range. Escape ends it.'
-          : toolOf(this.tool).help,
+          : helpOf(toolOf(this.tool), this.kind),
     );
   }
 
@@ -1106,6 +1216,12 @@ export class Studio {
         '#ffb49c',
       );
       this.outline(ctx, area.placed, px);
+    }
+    if (picked?.kind === 'path' && map.paths?.[picked.at]) {
+      ctx.save();
+      ctx.scale(px, px);
+      drawPath(ctx, map.paths[picked.at]!, true);
+      ctx.restore();
     }
     drawTop(ctx, map, px, SMALL, {
       token: picked?.kind === 'token' ? picked.id : undefined,
@@ -1228,7 +1344,6 @@ export class Studio {
   /** What the next press or the current drag will do. */
   private preview(ctx: CanvasRenderingContext2D, px: number): void {
     const { map, gesture: g, tool } = this;
-    const f = map.feetPerSquare;
     if (this.drawn?.do === 'measure') {
       const { from, to } = this.drawn;
       const [a, b] = [from, to].map((p) => ({
@@ -1249,13 +1364,20 @@ export class Studio {
         ctx.stroke();
       }
       ctx.restore();
-      this.tag(ctx, `${squaresBetween(from, to) * f} ft.`, (a.x + b.x) / 2, (a.y + b.y) / 2);
+      this.tag(ctx, this.farText(this.far(from, to)), (a.x + b.x) / 2, (a.y + b.y) / 2);
       return;
     }
-    if (g?.do === 'box' || g?.do === 'room' || g?.do === 'fog') {
+    if (g?.do === 'path') {
+      ctx.save();
+      ctx.scale(px, px);
+      if (g.points.length > 1) drawPath(ctx, { kind: this.path, points: tidy(g.points) });
+      ctx.restore();
+      return;
+    }
+    if (g?.do === 'box' || g?.do === 'room' || (g?.do === 'fog' && !map.kind)) {
       const b = M.boxOf(map, g.from.x, g.from.y, g.to.x, g.to.y);
       this.frame(ctx, b.x, b.y, b.w, b.h, px, 'rgba(242,194,48,.25)');
-      this.tag(ctx, `${b.w * f} × ${b.h * f} ft.`, (b.x + b.w / 2) * px, (b.y + b.h / 2) * px);
+      this.tag(ctx, this.sizeText(b.w, b.h), (b.x + b.w / 2) * px, (b.y + b.h / 2) * px);
       return;
     }
     if (g?.do === 'wall') return this.mark(ctx, this.wallLine(g.from, g.to), px);
@@ -1270,7 +1392,7 @@ export class Studio {
     const at = this.squareAt(p);
     if (at === null) return;
     const [x, y] = [Math.floor(p.x), Math.floor(p.y)];
-    if (tool === 'brush') {
+    if (tool === 'brush' || (tool === 'fog' && map.kind)) {
       const n = this.size;
       this.frame(ctx, Math.round(p.x - n / 2), Math.round(p.y - n / 2), n, n, px);
     } else if (tool === 'box' || tool === 'fill' || tool === 'room' || tool === 'fog')
@@ -1287,16 +1409,28 @@ export class Studio {
       ctx.restore();
     } else if (tool === 'token' && this.hand) {
       const { hand } = this;
-      const size = hand.type === 'marker' ? 1 : M.sizeInSquares(this.sizeOf(hand), f);
+      const one = hand.type === 'marker' || hand.type === 'party';
+      const size = one ? 1 : this.space(this.sizeOf(hand));
       const t = M.settle(map, { id: '', x: 0, y: 0, size, label: '' }, p.x - size / 2, p.y - size / 2);
       ctx.save();
       ctx.globalAlpha = 0.6;
-      drawToken(ctx, { ...t, ...(hand.type === 'marker' ? {} : { ref: hand }) }, px);
+      drawToken(
+        ctx,
+        { ...t, ...(one ? { party: hand.type === 'party' } : { ref: hand as MapToken['ref'] }) },
+        px,
+      );
       ctx.restore();
     } else if (tool === 'label') {
       ctx.save();
       ctx.globalAlpha = 0.6;
-      drawLabel(ctx, { x: Math.round(p.x * 2) / 2, y: Math.round(p.y * 2) / 2, text: 'Label' }, px, SMALL);
+      drawLabel(
+        ctx,
+        { x: Math.round(p.x * 2) / 2, y: Math.round(p.y * 2) / 2, text: 'Label' },
+        px,
+        SMALL,
+        false,
+        this.kind,
+      );
       ctx.restore();
     }
   }
@@ -1314,6 +1448,7 @@ const sameLine = (a: Line, b: Line) => a.x1 === b.x1 && a.y1 === b.y1 && a.x2 ==
 const sameMap = (a: GameMap, b: GameMap) =>
   a.terrain === b.terrain &&
   a.walls === b.walls &&
+  a.paths === b.paths &&
   JSON.stringify([a.tokens, a.labels]) === JSON.stringify([b.tokens, b.labels]);
 
 /** Squares as one shape to fill, and the lines around it. */

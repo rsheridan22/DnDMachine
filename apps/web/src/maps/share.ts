@@ -78,6 +78,9 @@ export async function printMap(
   const css = `@page{size:${w}in ${h}in;margin:0}
 #print section{width:${w}in;height:${h - 0.02}in;padding:${MARGIN}in}
 #print p{height:${CAPTION}in;line-height:${CAPTION}in}`;
+  const fit = l.inch !== 1;
+  // A small picture of a whole land needs finer dots, and names that can still be read.
+  const px = fit ? Math.max(8, Math.round(2 * INK * l.inch)) : INK;
   const done = () => {
     document.documentElement.classList.remove('printing');
     holder.replaceChildren();
@@ -87,15 +90,15 @@ export async function printMap(
   holder.replaceChildren();
   try {
     for (const [i, s] of l.sheets.entries()) {
-      const c = await picture(map, s, INK, grid, 0, fog);
+      const c = await picture(map, s, px, grid, fit ? 0.1 * 2 * INK : 0, fog);
       const blob = await blobOf(c, 'image/jpeg', 0.92);
       const url = inArtifact ? await dataUrl(blob) : URL.createObjectURL(blob);
       urls.push(url);
       const img = Object.assign(new Image(), { src: url, alt: '' });
-      img.style.width = `${s.w}in`;
-      img.style.height = `${s.h}in`;
+      img.style.width = `${s.w * l.inch}in`;
+      img.style.height = `${s.h * l.inch}in`;
       const p = document.createElement('p');
-      p.textContent = [caption(l, s), title].filter(Boolean).join(' · ');
+      p.textContent = [fit ? '' : caption(l, s), title].filter(Boolean).join(' · ');
       const page = document.createElement('section');
       page.append(img, p);
       holder.append(page);
@@ -106,7 +109,7 @@ export async function printMap(
     done();
     throw e;
   } finally {
-    forget(INK);
+    forget(px);
   }
   if (inArtifact) {
     // Printing is not allowed there, so offer a page that prints itself once it is opened.

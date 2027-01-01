@@ -14,6 +14,7 @@ import {
 import { budget, difficulty } from '../encounters/recommend/budget.ts';
 import { readStandIn } from '../encounters/sim/standin.ts';
 import { fromCharacter, signed } from '../maps/creature.ts';
+import { sizeLine } from '../maps/kinds.ts';
 import { withCampaign } from '../shared/campaign.ts';
 import { esc } from '../shared/html.ts';
 
@@ -118,7 +119,7 @@ export function maps(c: Campaign, w: World): string {
       ? `<ul class="things">${list
           .map(
             (m) =>
-              `<li><div><b>${esc(nameOf(m))}</b><small>${m.width} × ${m.height} squares</small></div><div class="chips">${link(c, 'maps', by(m.id), 'Open', `Open ${nameOf(m)}`)}${takeOut('maps', m)}</div></li>`,
+              `<li><div><b>${esc(nameOf(m))}</b><small>${sizeLine(m)}</small></div><div class="chips">${link(c, 'maps', by(m.id), 'Open', `Open ${nameOf(m)}`)}${takeOut('maps', m)}</div></li>`,
           )
           .join('')}</ul>`
       : ''

@@ -266,18 +266,25 @@ export interface MapToken {
   ref?: { type: 'character' | 'monster'; id: string };
   /** Players don't see it. */
   hidden?: boolean;
+  /** The whole party in one token, on a map of a town or a continent. */
+  party?: boolean;
   /** How many feet its light reaches: half of that bright, the rest dim. */
   light?: number;
 }
 
 /** A square-grid map. Terrain is stored row by row, one entry for each square. */
 export interface GameMap extends Entity {
+  /** A battle map when left out. */
+  kind?: 'town' | 'continent';
   width: number;
   height: number;
   feetPerSquare: number;
   terrain: string[];
   walls: { x1: number; y1: number; x2: number; y2: number; door?: 'open' | 'closed' | 'locked' | 'secret' }[];
-  labels: { x: number; y: number; text: string; secret?: boolean }[];
+  /** `big` is for the name of a region. `to` is the map that the label opens. */
+  labels: { x: number; y: number; text: string; secret?: boolean; big?: boolean; to?: string }[];
+  /** Rivers, roads and borders: x and y of one point after the other. */
+  paths?: { kind: 'river' | 'road' | 'border'; points: number[] }[];
   tokens: MapToken[];
   /**
    * Fog of war, when it is used. `seen` has four squares in each hexadecimal digit, 1 for what the party discovered.

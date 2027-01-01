@@ -1,5 +1,6 @@
 // Where a creature can get to this turn. No page code.
 import type { GameMap, MapToken } from '@dnd/core';
+import { solid as blocks } from './kinds.ts';
 import { groundOf } from './model.ts';
 import type { Speeds } from './creature.ts';
 import { edgesOf } from './walls.ts';
@@ -10,7 +11,7 @@ export type Mode = 'walk' | 'fly';
 
 /** Feet spent to enter a square, for each square one covers on the way, or Infinity when it can't be entered. */
 function entry(ground: string, feet: number, speeds: Speeds, mode: Mode): number {
-  if (ground === 'rock') return Infinity;
+  if (blocks(ground)) return Infinity;
   if (mode === 'fly') return feet;
   if (ground === 'pit' || ground === 'lava') return Infinity;
   if (ground === 'deep') return speeds.swim ? feet : feet * 2;
@@ -61,8 +62,8 @@ export function reach(map: GameMap, token: MapToken, speeds: Speeds, mode: Mode)
       along(x, y) ||
       across(x, y + dy) ||
       along(x + dx, y) ||
-      groundOf(map.terrain[y * width + x + dx]) === 'rock' ||
-      groundOf(map.terrain[(y + dy) * width + x]) === 'rock'
+      blocks(groundOf(map.terrain[y * width + x + dx])) ||
+      blocks(groundOf(map.terrain[(y + dy) * width + x]))
     );
   };
   const cost = new Float64Array(width * height).fill(Infinity);

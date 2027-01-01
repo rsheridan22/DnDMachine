@@ -78,6 +78,8 @@ Done: the party screen (`apps/web/table`). The map page sends it only what playe
 
 Done: fog of war (`src/maps/fog.ts`). It is saved with the map. Characters uncover it as they walk and when doors open, and the DM uncovers or covers rooms by hand. On a dark map, each character sees by its own darkvision, by light that tokens carry, and by fires. Places the party left are shaded, and monsters that nobody sees now are taken out. What is covered is taken out of the players' map before it is sent.
 
+Done: towns and continents. `GameMap.kind` says which one a map is, and a battle map has none. What each kind offers is in `src/maps/kinds.ts`, its drawing in `land.ts`, and the random ones in `town.ts` and `continent.ts`. Rivers, roads and borders are `paths`, lines that run freely over the squares. A label's `to` is the id of the map it opens. Players never get it. A continent's scale is saved in feet like every other, and shown in miles.
+
 ### Known limits of the fog
 
 - Dim light counts as seen. The disadvantage on Perception checks is left to the table.

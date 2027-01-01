@@ -2,6 +2,7 @@
 // hexadecimal digit. What is still covered is taken out of the players' map, not just painted over. No page code.
 import type { GameMap, MapToken } from '@dnd/core';
 import { groundOf, readSquare } from './model.ts';
+import { cutPaths } from './paths.ts';
 import { footprint } from './reach.ts';
 import { clear } from './sight.ts';
 import { edgesOf, mergeWalls, steps, type Wall } from './walls.ts';
@@ -209,6 +210,7 @@ export function fogged(
       return seen[i] ? t : beside(x, (i - x) / width);
     }),
     walls: mergeWalls(walls),
+    ...(map.paths ? { paths: cutPaths(map.paths, on) } : {}),
     labels: map.labels.filter((l) => on(Math.min(l.x, width - 0.5), Math.min(l.y, height - 0.5))),
     // Players know where their own characters are, and remember things that don't move, which are the markers.
     tokens: map.tokens.filter(

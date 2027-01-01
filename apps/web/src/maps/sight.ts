@@ -1,6 +1,7 @@
 // What can be seen from where. Walls, doors that are not open and solid rock block the view. No page code.
 import type { GameMap, MapToken } from '@dnd/core';
 import type { Point } from './measure.ts';
+import { solid } from './kinds.ts';
 import { groundOf } from './model.ts';
 import { footprint } from './reach.ts';
 import { edgesOf, type Edges } from './walls.ts';
@@ -15,7 +16,7 @@ export function clear(map: GameMap, edges: Edges, from: Point, bx: number, by: n
   const shut = (e: number) => e === 1 || e === 2;
   // The last square may be rock: its near face can be seen.
   const rock = (x: number, y: number) =>
-    !(x === bx && y === by) && groundOf(map.terrain[y * map.width + x]) === 'rock';
+    !(x === bx && y === by) && solid(groundOf(map.terrain[y * map.width + x]));
   const across = (x: number, y: number) => shut(edges.left(sx > 0 ? x + 1 : x, y));
   const along = (x: number, y: number) => shut(edges.above(x, sy > 0 ? y + 1 : y));
   // From a corner or a side, the line starts in the square it is heading into.
