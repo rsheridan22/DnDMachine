@@ -144,3 +144,63 @@ form > .pri {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+#tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 2px solid var(--k);
+  margin-bottom: 14px;
+}
+#tabs button {
+  border-radius: 6px 6px 0 0;
+  min-height: 44px;
+  padding-inline: 20px;
+}
+#tabs [aria-selected='true'] {
+  background: var(--k);
+  color: #fff;
+}
+.part {
+  margin: 0 0 10px;
+}
+.part > summary {
+  font-size: 20px;
+  min-height: 44px;
+}
+.part > summary small,
+.npc > summary small {
+  color: var(--dim);
+  font-weight: 400;
+  margin-left: 6px;
+}
+.part .scenes {
+  margin: 0 0 4px;
+}
+#campaign textarea,
+#people textarea {
+  field-sizing: content;
+  min-height: 4.5em;
+  max-height: 60vh;
+}
+#campaign .edit,
+#campaign .edit[open],
+#people .edit,
+#people .edit[open] {
+  border: 0;
+  padding: 0;
+  margin: 4px 0 0;
+  background: none;
+}
+#campaign .edit > summary,
+#people .edit > summary {
+  font-size: 16px;
+  color: var(--dim);
+}
+#people label {
+  margin-top: 10px;
+}
+.narrow {
+  max-width: 150px;
+}
+.aloud + p {
+  margin-top: 10px;
+}

@@ -1,11 +1,12 @@
 // The campaign page: the adventure scene by scene, and everything it needs from the other tools. view.ts draws it.
-import { newId, readCampaign, type Campaign, type Scene } from '@dnd/core';
+import { newId, readCampaign, type Campaign, type Npc, type Scene } from '@dnd/core';
 import { menuFor } from '../shared/campaign.ts';
 import { download } from '../shared/download.ts';
 import { beforeLeaving, library, savedText } from '../shared/host.ts';
 import { esc } from '../shared/html.ts';
 import { put } from '../shared/put.ts';
-import { move, readOutline } from './scenes.ts';
+import { prose, readFacts, tell, today } from '../shared/story.ts';
+import { move, readNpcs, readOutline } from './scenes.ts';
 import * as V from './view.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -69,11 +70,26 @@ const set = (part: Partial<Campaign>, field = '') => now && update({ ...now, ...
 const setScene = (id: string, part: Partial<Scene>, field = '') =>
   now && set({ scenes: now.scenes.map((s) => (s.id === id ? { ...s, ...part } : s)) }, field);
 
+const setNpc = (id: string, part: Partial<Npc>, field = '') =>
+  now && set({ npcs: now.npcs.map((n) => (n.id === id ? { ...n, ...part } : n)) }, field);
+/** The text as it is read, above the fields it is typed in. */
+function reshow(id: string): void {
+  const el = document.getElementById(`shown-${id}`);
+  const scene = now?.scenes.find((s) => s.id === id);
+  const npc = now?.npcs.find((n) => n.id === id);
+  if (!el || !now) return;
+  if (scene) el.innerHTML = V.sceneText(now, scene);
+  else if (npc) el.innerHTML = V.npcText(now, npc, world);
+}
+
 // ---- showing
+let tab = new URLSearchParams(location.search).get('tab') === 'people' ? 'people' : 'story';
 function show(): void {
   const c = now;
   $('start').hidden = !!c;
-  $('campaign').hidden = $('acts').hidden = $('b-all').hidden = !c;
+  $('campaign').hidden = !c || tab !== 'story';
+  $('people').hidden = !c || tab !== 'people';
+  $('tabs').hidden = $('acts').hidden = $('b-all').hidden = !c;
   $('b-undo').hidden = !c || !past.length;
   $('name').textContent = c?.name ?? 'Campaigns';
   document.title = `${c ? `${c.name} · ` : ''}Campaigns · DnDMachine`;
@@ -84,6 +100,8 @@ function show(): void {
     return;
   }
   $('line').textContent = V.headline(c, world);
+  put($('tabs'), V.tabs(c, tab));
+  put($('people'), V.people(c, world));
   put($('scenes'), V.scenes(c, world));
   put($('sessions'), V.sessions(c));
   put($('notes'), V.notes(c));
@@ -94,7 +112,8 @@ function show(): void {
 }
 /** Draw everything again, also fields whose text was typed since they were last drawn. */
 function redraw(): void {
-  for (const el of document.querySelectorAll<HTMLElement>('#campaign > div > section')) el.dataset.html = '';
+  for (const el of document.querySelectorAll<HTMLElement>('#people, #campaign > div > section'))
+    el.dataset.html = '';
   show();
 }
 async function load(): Promise<Campaign[]> {
@@ -184,10 +203,6 @@ function having(c: Campaign, kind: Held, id: string): Campaign {
   const map = kind === 'encounters' && world.encounters.find((e) => e.id === id)?.mapId;
   return map ? having(next, 'maps', map) : next;
 }
-const today = () => {
-  const d = new Date();
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
-};
 
 const actions: Record<string, (v: string, el: HTMLElement, c: Campaign) => void> = {
   all: () => go(''),
@@ -223,6 +238,29 @@ const actions: Record<string, (v: string, el: HTMLElement, c: Campaign) => void>
     set({ [kind]: c[kind].filter((x) => x !== v) });
     note('Taken out of the campaign. It is still saved.');
   },
+  tab: (v) => {
+    tab = v;
+    show();
+    $(`tab-${v}`).focus({ preventScroll: true });
+  },
+  npc: (v) => {
+    tab = 'people';
+    show();
+    const el = document.getElementById(`npc-${v}`) as HTMLDetailsElement | null;
+    if (!el) return;
+    el.open = true;
+    el.scrollIntoView({ block: 'start' });
+    el.querySelector('summary')!.focus({ preventScroll: true });
+  },
+  'npc-out': (v, el, c) =>
+    setScene(v, { npcs: c.scenes.find((s) => s.id === v)?.npcs?.filter((n) => n !== el.dataset.n) }),
+  'drop-npc': (v, _, c) => {
+    set({
+      npcs: c.npcs.filter((n) => n.id !== v),
+      scenes: c.scenes.map((s) => (s.npcs?.includes(v) ? { ...s, npcs: s.npcs.filter((n) => n !== v) } : s)),
+    });
+    note('NPC removed. Undo brings them back.');
+  },
   up: (v, _, c) => set({ scenes: move(c.scenes, v, -1) }),
   down: (v, _, c) => set({ scenes: move(c.scenes, v, 1) }),
   'drop-scene': (v, _, c) => {
@@ -256,10 +294,28 @@ document.addEventListener('input', (e) => {
   if (!now || !i) return;
   if (i === 'title') {
     setScene(v, { title: el.value }, el.id);
-    el.closest('details')!.querySelector('summary span')!.textContent = V.titleOf(now!, v);
+    el.closest('li')!.querySelector('summary span')!.textContent = V.titleOf(now!, v);
   }
   if (i === 'scene-notes') setScene(v, { notes: el.value }, el.id);
-  if (i === 'notes') set({ notes: el.value }, el.id);
+  if (i === 'scene-read') setScene(v, { read: el.value || undefined }, el.id);
+  if (i === 'npc-name') setNpc(v, { name: el.value }, el.id);
+  if (i === 'npc-role') setNpc(v, { role: el.value }, el.id);
+  if (i === 'npc-look') setNpc(v, { look: el.value }, el.id);
+  if (i === 'npc-notes') setNpc(v, { notes: el.value }, el.id);
+  if (i === 'npc-facts') {
+    const old = now.npcs.find((n) => n.id === v)?.facts ?? [];
+    setNpc(v, { facts: readFacts(el.value, old, () => newId('fact')) }, el.id);
+  }
+  if (i === 'npc-name' || i === 'npc-role') {
+    const head = el.closest('.npc')!.querySelector('summary')!;
+    head.querySelector(i === 'npc-name' ? 'b' : 'small')!.textContent = el.value;
+  }
+  if (/^(scene|npc)-/.test(i)) reshow(v);
+  if (i === 'notes') {
+    set({ notes: el.value }, el.id);
+    const shown = document.getElementById('shown-notes');
+    if (shown) shown.innerHTML = prose(el.value);
+  }
   if (i === 'session')
     set({ sessions: now.sessions.map((s) => (s.id === v ? { ...s, text: el.value } : s)) }, el.id);
 });
@@ -268,11 +324,18 @@ document.addEventListener('change', (e) => {
   const { i, v = '' } = el.dataset;
   if (el.id === 'load') return void loadFile(el);
   if (!now || !i) return;
+  // These move the scene or its number, so they wait until the field is left.
+  if (i === 'part' || i === 'key') setScene(v, { [i]: el.value.trim() || undefined });
+  if (i === 'told') update(tell(now, v, el.dataset.f!, el.checked));
+  if (i === 'npc-monster') setNpc(v, { monsterId: el.value || undefined });
+  if (i === 'who' && el.value)
+    setScene(v, { npcs: [...(now.scenes.find((s) => s.id === v)?.npcs ?? []), el.value] });
   if (i === 'add') update(having(now, kindOf(el), el.value));
   if (i === 'done') {
     setScene(v, { done: el.checked || undefined });
     // On to the next one.
-    if (el.checked) document.getElementById(`title-${v}`)?.closest('details')?.removeAttribute('open');
+    if (el.checked)
+      document.getElementById(`title-${v}`)?.closest('li')?.querySelector('details')?.removeAttribute('open');
     document.querySelector('.scenes .upnext details')?.setAttribute('open', '');
   }
   if (i === 'date') set({ sessions: now.sessions.map((s) => (s.id === v ? { ...s, date: el.value } : s)) });
@@ -313,6 +376,12 @@ document.addEventListener('submit', (e) => {
     if (!more.length) return $('outline').focus();
     $<HTMLTextAreaElement>('outline').value = '';
     set({ scenes: [...now.scenes, ...more] });
+  }
+  if (id === 'f-npcs') {
+    const more = readNpcs(value('new-npcs'));
+    if (!more.length) return $('new-npcs').focus();
+    $<HTMLTextAreaElement>('new-npcs').value = '';
+    set({ npcs: [...now.npcs, ...more] });
   }
   if (id === 'f-item') {
     const item = V.itemByName(world, value('item-name'));

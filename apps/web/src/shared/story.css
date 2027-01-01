@@ -1,0 +1,55 @@
+/* The text of an adventure, on the campaign page and beside the map. */
+.aloud {
+  border-left: 5px solid #8a6d1f;
+  background: #f6efdb;
+  color: #241c10;
+  padding: 10px 14px;
+  margin: 10px 0;
+  border-radius: 0 6px 6px 0;
+  font-size: 1.06em;
+}
+.aloud small {
+  display: block;
+  font-weight: 700;
+  color: #6b5210;
+}
+.aloud p {
+  margin: 4px 0 8px;
+}
+.prose p,
+.story p,
+.npc p {
+  margin: 6px 0;
+  max-width: 68ch;
+}
+.prose ul,
+.story ul,
+.npc ul {
+  margin: 6px 0;
+  padding-left: 20px;
+}
+.prose h5,
+.story h5,
+.npc h5 {
+  font-size: 16px;
+  margin: 12px 0 2px;
+}
+.npc ul.facts {
+  list-style: none;
+  padding: 0;
+}
+.facts .tick {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font-weight: 400;
+  padding: 6px 0;
+}
+.facts .tick input {
+  flex: none;
+  margin-top: 3px;
+}
+.facts .told span {
+  text-decoration: line-through;
+  opacity: 0.7;
+}

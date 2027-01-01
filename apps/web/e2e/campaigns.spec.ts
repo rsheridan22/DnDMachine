@@ -74,10 +74,10 @@ test('scenes, the session log, undo, a file and deleting', async ({ page }) => {
   await expect(page.locator('.upnext')).toContainText('Wolves');
   await expect(page.locator('#line')).toHaveText('1 of 3 scenes played');
 
-  await rows.nth(1).locator('textarea').fill('Four wolves & a <b>leader</b>');
+  await rows.nth(1).getByLabel('What happens').fill('Four wolves & a <b>leader</b>');
   await rows.nth(1).locator('text=Move down').click();
   await expect(rows.nth(2)).toContainText('3. Wolves on the road');
-  await expect(rows.nth(2).locator('textarea')).toHaveValue('Four wolves & a <b>leader</b>');
+  await expect(rows.nth(2).getByLabel('What happens')).toHaveValue('Four wolves & a <b>leader</b>');
   await rows.nth(2).locator('text=Remove').click();
   await expect(rows).toHaveCount(2);
   await page.click('#b-undo');

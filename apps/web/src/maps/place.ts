@@ -93,6 +93,52 @@ export const characterToken = (c: Pick<Character, 'id' | 'name'>, size: string, 
   ref: { type: 'character', id: c.id },
 });
 
+/** An encounter's monsters as tokens, before they have a place. */
+function monstersOf(
+  map: GameMap,
+  encounter: Encounter,
+  findMonster: (id: string) => Monster | undefined,
+): { foes: Unplaced[]; missing: number } {
+  let missing = 0;
+  const foes: Unplaced[] = [];
+  const names = new Map<string, number>();
+  const total = new Map<string, number>();
+  const known = encounter.monsters.flatMap((m) => {
+    const monster = m.monster ?? findMonster(m.id);
+    if (!monster) missing += m.count;
+    return monster ? [{ m, monster, name: m.changes?.name ?? monster.name }] : [];
+  });
+  for (const { m, name } of known) total.set(name, (total.get(name) ?? 0) + m.count);
+  for (const { m, monster, name } of known)
+    for (let i = 0; i < m.count; i++) {
+      const n = (names.get(name) ?? 0) + 1;
+      names.set(name, n);
+      const late = m.round && m.round > 1 ? ` (round ${m.round})` : '';
+      foes.push({
+        id: newId('tok'),
+        size: sizeInSquares(monster.size, map.feetPerSquare),
+        label: `${name.slice(0, 55)}${total.get(name)! > 1 ? ` ${n}` : ''}${late}`,
+        ref: { type: 'monster', id: m.id },
+      });
+    }
+  return { foes, missing };
+}
+
+/** Put only the monsters on the map, around a spot. The characters stay, and in a fight so do the monsters in it. */
+export function bringIn(
+  map: GameMap,
+  encounter: Encounter,
+  findMonster: (id: string) => Monster | undefined,
+  spot: { x: number; y: number },
+  fighting = false,
+): { map: GameMap; placed: number; missing: number; noRoom: number } {
+  const { foes, missing } = monstersOf(map, encounter, findMonster);
+  const bare = { ...map, tokens: map.tokens.filter((t) => fighting || t.ref?.type !== 'monster') };
+  const at = (n: number, end: number) => Math.min(end - 1, Math.max(0, Math.floor(n)));
+  const r = fitTokens(bare, foes, at(spot.y, map.height) * map.width + at(spot.x, map.width));
+  return { ...r, placed: foes.length - r.noRoom, missing };
+}
+
 export function placeEncounter(
   map: GameMap,
   encounter: Encounter,
@@ -123,34 +169,22 @@ export function placeEncounter(
       party.push({ ...characterToken(c, characterSize(c), map.feetPerSquare), ...(light ? { light } : {}) });
     }
   }
-  const foes: Unplaced[] = [];
-  const names = new Map<string, number>();
-  const total = new Map<string, number>();
-  const known = encounter.monsters.flatMap((m) => {
-    const monster = m.monster ?? findMonster(m.id);
-    if (!monster) missing += m.count;
-    return monster ? [{ m, monster, name: m.changes?.name ?? monster.name }] : [];
-  });
-  for (const { m, name } of known) total.set(name, (total.get(name) ?? 0) + m.count);
-  for (const { m, monster, name } of known)
-    for (let i = 0; i < m.count; i++) {
-      const n = (names.get(name) ?? 0) + 1;
-      names.set(name, n);
-      const late = m.round && m.round > 1 ? ` (round ${m.round})` : '';
-      foes.push({
-        id: newId('tok'),
-        size: sizeInSquares(monster.size, map.feetPerSquare),
-        label: `${name.slice(0, 55)}${total.get(name)! > 1 ? ` ${n}` : ''}${late}`,
-        ref: { type: 'monster', id: m.id },
-      });
-    }
+  const { foes, missing: unknown } = monstersOf(map, encounter, findMonster);
+  missing += unknown;
 
-  // Markers stay. Characters and monsters are replaced, so placing twice gives no doubles.
-  const bare = { ...map, tokens: map.tokens.filter((t) => !t.ref) };
+  // Markers stay. Characters and monsters are replaced, so placing twice gives no doubles. An encounter that names no
+  // party leaves the characters where they are.
+  const stays = encounter.party.length ? undefined : map.tokens.find((t) => t.ref?.type === 'character');
+  const bare = {
+    ...map,
+    tokens: map.tokens.filter((t) => !t.ref || (stays && t.ref.type === 'character')),
+  };
   const open = openSquares(map);
   const edges = edgesOf(map);
   // The party starts at stairs up if there are any, otherwise at the left of the largest open part.
-  let start = map.terrain.findIndex((t, i) => open[i] && readSquare(t).prop === 'stairs-up');
+  let start = stays
+    ? Math.floor(stays.y) * map.width + Math.floor(stays.x)
+    : map.terrain.findIndex((t, i) => open[i] && readSquare(t).prop === 'stairs-up');
   if (start < 0) {
     const seen = new Uint8Array(open.length);
     let most = 0;

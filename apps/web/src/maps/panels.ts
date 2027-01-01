@@ -1,6 +1,6 @@
 // The panel beside the map, as HTML. Every action is a data-a attribute that main.ts carries out.
 import { inArtifact } from '../shared/host.ts';
-import type { Encounter, GameMap, MapToken } from '@dnd/core';
+import type { Campaign, Encounter, GameMap, MapToken } from '@dnd/core';
 import { crest } from '../characters/crest.js';
 import { esc } from '../shared/html.ts';
 import type { Ability } from './abilities.ts';
@@ -13,13 +13,16 @@ import { PATHS } from './paths.ts';
 import { lost, PROPS, propOf, readSquare, TERRAIN, terrainName } from './model.ts';
 import { layout, MARGIN, PAPER, type Paper, type Turn } from './paging.ts';
 import { MOST_SHEETS, SIZES, tooLarge } from './share.ts';
+import { labelStory, storyTab } from './story.ts';
 import type { Studio } from './studio.ts';
 import { helpOf, icon, toolOf, toolsFor } from './tools.ts';
 
-export type Tab = 'draw' | 'people' | 'encounter' | 'map' | 'export';
+export type Tab = 'story' | 'draw' | 'people' | 'encounter' | 'map' | 'export';
 /** Settings of the panel itself. */
 export interface Panel {
   tab: Tab;
+  /** The campaign that this map belongs to, for its text. */
+  campaign: Campaign | null;
   search: string;
   encounter: string;
   /** Asked size of the map, before it is applied. */
@@ -236,7 +239,7 @@ export function picked(s: Studio, panel: Panel): string {
   else if (p.kind === 'label') {
     const l = s.map.labels[p.at];
     if (l)
-      body = `<h3>Label</h3><label>Text<input id="label-text" data-i="label-text" maxlength="300" value="${esc(l.text)}"></label>${check('label-secret', 'Only the DM sees it', !!l.secret, 'data-i="label-secret"')}${s.map.kind ? check('label-big', 'Large, for the name of a region', !!l.big, 'data-i="label-big"') : ''}${opens(s, l)}<div class="row end2">${button('remove', '', 'Delete label')}</div>`;
+      body = `${labelStory(panel.campaign, s, l.text)}<h3>Label</h3><label>Text<input id="label-text" data-i="label-text" maxlength="300" value="${esc(l.text)}"></label>${check('label-secret', 'Only the DM sees it', !!l.secret, 'data-i="label-secret"')}${s.map.kind ? check('label-big', 'Large, for the name of a region', !!l.big, 'data-i="label-big"') : ''}${opens(s, l)}<div class="row end2">${button('remove', '', 'Delete label')}</div>`;
   } else if (p.kind === 'path') {
     const x = s.map.paths?.[p.at];
     if (x)
@@ -432,7 +435,7 @@ function encounterTab(s: Studio, p: Panel): string {
     `${m.count} × ${m.changes?.name ?? m.monster?.name ?? s.findMonster(m.id)?.name ?? (p.loading ? '…' : 'unknown monster')}${m.round && m.round > 1 ? `, from round ${m.round}` : ''}`;
   return `<h3>Encounter</h3><label>Saved encounter<select id="encounter" data-i="encounter">${list.map((x) => option(x.id, x.name, x === e)).join('')}</select></label>
 <h4>Party</h4><p>${esc(e.party.map(name).join(', ')) || 'Nobody yet.'}</p><h4>Monsters</h4><p>${esc(e.monsters.map(monster).join(', ')) || 'None yet.'}</p>
-${button('place-encounter', e.id, 'Place it on this map', null, 'class="pri"')}<p class="dim">The party starts at stairs up, if there are any, and the monsters about 60 ft. away. This replaces the characters and monsters on the map and links the encounter to it. Markers stay.</p>
+${button('place-encounter', e.id, 'Place it on this map', null, 'class="pri"')}<p class="dim">${e.party.length ? 'The party starts at stairs up, if there are any, and the monsters about 60 ft. away. This replaces the characters and monsters on the map' : 'The monsters start about 60 ft. from the characters, who stay where they are. This replaces other monsters on the map'} and links the encounter to it. Markers stay.</p>
 ${startFight(s, p.loading)}
 <h4>Linked to this map</h4>${linked.length ? `<ul class="plain" id="linked">${linked.map((x) => `<li>${esc(x.name)} ${button('unlink', x.id, 'Unlink', null, `aria-label="Unlink ${esc(x.name)}"`)}</li>`).join('')}</ul>` : '<p class="dim">Nothing yet.</p>'}`;
 }
@@ -485,6 +488,7 @@ ${n > MOST_SHEETS ? `<p class="warn">That is more than ${MOST_SHEETS} sheets. Ch
 }
 
 const TABS: [Tab, string][] = [
+  ['story', 'Story'],
   ['draw', 'Draw'],
   ['people', 'Characters'],
   ['encounter', 'Encounter'],
@@ -494,15 +498,23 @@ const TABS: [Tab, string][] = [
 export function side(s: Studio, p: Panel): string {
   if (s.players)
     return `<div id="panel"><h3>Players’ view</h3><p>Secret doors look like wall and secret labels are hidden. Rooms that can only be reached through a secret door are left out, going by where the characters stand, and so is everything under the fog of war. When players find a door, change it to an ordinary one. Nothing can be changed here, so this view is safe to share.</p>${check('monsters', 'Show monsters and markers to players', s.showMonsters, 'data-i="monsters"')}${check('grid', 'Show the grid', s.grid, 'data-i="grid"')}<div class="chips">${button('png', '', 'Save PNG', null, p.busy ? 'disabled' : '')}</div><p role="status" id="busy">${esc(p.busy)}</p>${s.tool === 'area' ? draw(s, p) : ''}</div>`;
-  const body = { draw, people, encounter: encounterTab, map: mapTab, export: exportTab }[p.tab](s, p);
+  const now = p.tab === 'story' && !p.campaign ? 'draw' : p.tab;
+  const body = {
+    story: () => storyTab(p.campaign!, s),
+    draw,
+    people,
+    encounter: encounterTab,
+    map: mapTab,
+    export: exportTab,
+  }[now](s, p);
   return `${picked(s, p)}<div role="tablist" id="tabs" aria-label="Settings">${TABS.filter(
-    ([k]) => k !== 'encounter' || !s.map.kind,
+    ([k]) => (k !== 'encounter' || !s.map.kind) && (k !== 'story' || p.campaign),
   )
     .map(([k, name]) => {
       const n = k === 'encounter' && s.fight ? 'Fight' : name;
-      return `<button type="button" role="tab" id="tab-${k}" data-a="tab" data-v="${k}" aria-selected="${k === p.tab}" aria-controls="panel" tabindex="${k === p.tab ? 0 : -1}">${n}</button>`;
+      return `<button type="button" role="tab" id="tab-${k}" data-a="tab" data-v="${k}" aria-selected="${k === now}" aria-controls="panel" tabindex="${k === now ? 0 : -1}">${n}</button>`;
     })
-    .join('')}</div><div id="panel" role="tabpanel" aria-labelledby="tab-${p.tab}">${body}</div>`;
+    .join('')}</div><div id="panel" role="tabpanel" aria-labelledby="tab-${now}">${body}</div>`;
 }
 
 // ---- the first page ----------------------------------------------------------------------------------------

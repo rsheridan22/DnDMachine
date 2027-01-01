@@ -11,7 +11,7 @@ One menu leads to every tool:
 - **Magic items**: 304 from the free rules, and a designer that compares yours with them.
 - **Homebrew**: your own subclasses, feats and spells. They can be chosen in the builder and change the sheet's numbers.
 - **Party screen**: a second screen for the players, on a projector, a TV or another device. It shows what you send from the map, follows the turn order live, and never gets secrets. With fog of war, the map uncovers itself as the characters explore, by daylight, darkvision or torchlight.
-- **Campaigns**: the party, the adventure scene by scene, its maps, encounters and treasure, and a session log on one page.
+- **Campaigns**: the party, the adventure scene by scene with text to read aloud, its NPCs and what each of them knows, maps, encounters and treasure, and a session log on one page. Beside a map, the Story tab shows the scene behind each room number, brings in its monsters and takes notes.
 - **Fights**: run an encounter on its map, with initiative, turns, movement, hit points, conditions, death saves and reinforcements.
 
 ## Run it
