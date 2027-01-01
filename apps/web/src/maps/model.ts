@@ -52,6 +52,8 @@ export const PROPS: (Kind & { turns?: boolean })[] = [
   { key: 'altar', name: 'Altar', turns: true },
   { key: 'fountain', name: 'Fountain' },
   { key: 'fire', name: 'Fire' },
+  { key: 'hearth', name: 'Fireplace', turns: true },
+  { key: 'hearth-out', name: 'Fireplace, unlit', turns: true },
   { key: 'table', name: 'Table', turns: true },
   { key: 'chair', name: 'Chair', turns: true },
   { key: 'bed', name: 'Bed', turns: true },

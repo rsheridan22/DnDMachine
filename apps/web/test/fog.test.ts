@@ -100,6 +100,10 @@ test('in the dark, sight takes darkvision or light', () => {
       {},
     ),
   ).toEqual([0, ...upTo(12, 28)]);
+  // A lit fireplace gives the same light, whichever way it faces. An unlit one gives none.
+  const hearth = (prop: string) => M.editSquares(m, [20], (s) => ({ ...s, prop, turn: 2 }));
+  expect(see(hearth('hearth'), {})).toEqual([0, ...upTo(12, 28)]);
+  expect(see(hearth('hearth-out'), {})).toEqual([0]);
   // A shut door between them keeps the light out of sight. By day, none of this matters.
   const door = { ...lit, walls: [w(15, 'closed')] };
   expect(see(door, {})).toEqual([0]);

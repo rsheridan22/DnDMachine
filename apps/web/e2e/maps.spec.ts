@@ -480,3 +480,17 @@ test('stays quick on 100 × 100 squares', async ({ page }) => {
   // Generous, because test machines are slow and draw without a graphics card.
   expect(times[30]).toBeLessThan(120);
 });
+
+test('a fireplace stands with its back to a wall, lit or not', async ({ page }) => {
+  await newMap(page, 8, 6, 'wood');
+  await page.keyboard.press('p');
+  await page.getByRole('button', { name: 'Fireplace', exact: true }).click();
+  await click(page, 2.5, 0.5);
+  await page.keyboard.press('x');
+  await click(page, 7.5, 2.5);
+  await page.getByRole('button', { name: 'Fireplace, unlit' }).click();
+  await page.keyboard.press('x');
+  await click(page, 4.5, 5.5);
+  const at = (await savedMap(page)).terrain;
+  expect([at[2], at[23], at[44]]).toEqual(['wood+hearth', 'wood+hearth@1', 'wood+hearth-out@2']);
+});

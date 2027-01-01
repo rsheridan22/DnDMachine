@@ -75,6 +75,44 @@ const EDGE = '#3b2210';
 const STONE = '#a9a196';
 const STONE_EDGE = '#4a443e';
 
+/** A fireplace with its back flat against the wall at the top, and its opening towards the room. */
+const hearth = (lit: boolean) => (c: Ctx, plain: () => void) => {
+  c.lineWidth = 0.03;
+  // The stone floor in front, then the two sides and the back.
+  box(c, 0.1, 0.4, 0.8, 0.22, 0.02, '#8d857b', STONE_EDGE);
+  box(c, 0.02, 0, 0.96, 0.46, 0.02, STONE, STONE_EDGE);
+  plain();
+  lines(c, 'rgba(74,68,62,.7)', 0.018, [0.02, 0.23, 0.2, 0.23], [0.8, 0.23, 0.98, 0.23]);
+  lines(c, 'rgba(74,68,62,.7)', 0.018, [0.37, 0.48, 0.37, 0.61], [0.63, 0.48, 0.63, 0.61]);
+  c.fillStyle = '#1d1512';
+  c.fillRect(0.2, 0.1, 0.6, 0.37);
+  if (lit) {
+    const glow = c.createRadialGradient(0.5, 0.36, 0.05, 0.5, 0.42, 0.55);
+    glow.addColorStop(0, 'rgba(255,170,60,.7)');
+    glow.addColorStop(1, 'rgba(255,140,30,0)');
+    c.fillStyle = glow;
+    c.fillRect(-0.05, 0.1, 1.1, 0.87);
+  }
+  c.lineCap = 'round';
+  lines(c, lit ? EDGE : '#5d5148', 0.08, [0.3, 0.38, 0.7, 0.3], [0.32, 0.28, 0.68, 0.39]);
+  if (!lit) return;
+  for (const [r, colour] of [
+    [1, '#e4571b'],
+    [0.7, '#f9a126'],
+    [0.38, '#fff0a8'],
+  ] as const) {
+    c.beginPath();
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2;
+      const d = i % 2 ? r * 0.6 : r;
+      c.lineTo(0.5 + Math.cos(a) * d * 0.25, 0.3 + Math.sin(a) * d * 0.16);
+    }
+    c.closePath();
+    c.fillStyle = colour;
+    c.fill();
+  }
+};
+
 /** Steps get narrower and darker towards the lower end, so the direction can be read. */
 const stairs = (up: boolean) => (c: Ctx, plain: () => void) => {
   const n = 6;
@@ -232,6 +270,8 @@ const DRAW: Record<string, (c: Ctx, plain: () => void) => void> = {
     flame(0.18, '#f9a126');
     flame(0.1, '#fff0a8');
   },
+  hearth: hearth(true),
+  'hearth-out': hearth(false),
   table(c, plain) {
     c.lineWidth = 0.035;
     box(c, 0.05, 0.14, 0.9, 0.72, 0.05, WOOD, EDGE);
