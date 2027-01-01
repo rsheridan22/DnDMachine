@@ -6,7 +6,7 @@
     <title>DnDMachine</title>
     <meta
       name="claude:search"
-      content="A Dungeons and Dragons toolkit for a dungeon master and their group. Build character sheets step by step, draw battle maps with movement, line of sight and spell areas, draw or generate towns and continents, pick monsters for a balanced encounter and simulate the fight, design magic items, show the party's view on a second screen, and keep a campaign together with its party, scenes and session notes. Everything is saved to the viewer's own account."
+      content="A Dungeons and Dragons toolkit for a dungeon master and their group. Build character sheets step by step, draw battle maps with movement, line of sight and spell areas, draw or generate towns and continents, pick monsters for a balanced encounter and simulate the fight, design magic items, show the party's view on a second screen, and keep a campaign together with its party, scenes, NPCs and session notes, and turn the PDF of an adventure into a campaign. Everything is saved to the viewer's own account."
     />
     <style>
       :root {
@@ -140,6 +140,11 @@
         });
       const downloads = Promise.resolve(window.claude?.use('downloads')).catch(() => null);
 
+      // ---- questions to Claude, on the viewer's own allowance
+      const sample = Promise.resolve(window.claude?.use('sample')).catch(() => null);
+      const asking = new Set();
+      const hush = () => asking.forEach((c) => c.abort());
+
       /** Ends the watch of the page before. */
       let stop = () => {};
       const ops = {
@@ -159,6 +164,30 @@
           if (!d) throw new Error('Downloads are not available here.');
           await d.save({ filename, data });
         },
+        async claude() {
+          const s = await sample;
+          if (!s) return null;
+          const limits = await s.limits().catch(() => null);
+          return { images: !!limits?.images };
+        },
+        async ask(part, question, images) {
+          const s = await sample;
+          if (!s) throw new Error('Claude is not available here.');
+          const ctl = new AbortController();
+          asking.add(ctl);
+          try {
+            return await s.json(question, {
+              signal: ctl.signal,
+              onText: ({ text }) => part(text.length),
+              // The same question again within a day costs nothing, such as after a reload.
+              cache: { gcTime: 24 * 60 * 60 * 1000 },
+              ...(images.length ? { images } : {}),
+            });
+          } finally {
+            asking.delete(ctl);
+          }
+        },
+        hush,
       };
       addEventListener('message', async (e) => {
         if (e.source !== frame.contentWindow || e.data?.dndmachine !== 'hello' || !e.ports[0]) return;
@@ -167,6 +196,7 @@
         // Keep the tool in the address, so that a reload or a bookmark comes back to it.
         history.replaceState(null, '', PAGES.includes(page) ? `#${page}` : '#home');
         stop();
+        hush();
         const watch = async (kind) => {
           stop();
           let newest = 0;
@@ -192,12 +222,13 @@
           try {
             if (
               (op !== 'watch' && !Object.hasOwn(ops, op)) ||
-              (op !== 'download' && !KINDS.includes(args[0]))
+              (['all', 'put', 'remove', 'watch'].includes(op) && !KINDS.includes(args[0]))
             )
               throw new Error('Unknown request');
+            if (op === 'ask') args.unshift((letters) => port.postMessage({ n, letters }));
             port.postMessage({ n, value: await (op === 'watch' ? watch(...args) : ops[op](...args)) });
           } catch (err) {
-            port.postMessage({ n, error: String(err?.message ?? err) });
+            port.postMessage({ n, error: String(err?.message ?? err), code: String(err?.code ?? '') });
           }
         };
         port.postMessage({ account: !!(await ready) });

@@ -1,4 +1,6 @@
 import { cpSync, existsSync, readdirSync, renameSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 
 const here = import.meta.dirname;
@@ -46,6 +48,17 @@ export default defineConfig(({ mode }) => {
     plugins: [
       menu(artifact),
       {
+        // pdf.js fetches what it needs for some kinds of pictures by name, so these keep theirs.
+        name: 'pdf-pictures',
+        closeBundle() {
+          if (!existsSync(`${here}/${outDir}`)) return;
+          const from = `${dirname(createRequire(import.meta.url).resolve('pdfjs-dist/package.json'))}/wasm`;
+          for (const f of readdirSync(from))
+            if (/^(openjpeg|jbig2|qcms)|^LICENSE/.test(f) && !/QUICKJS/.test(f))
+              cpSync(`${from}/${f}`, `${here}/${outDir}/pdf/${f}${f.includes('.') ? '' : '.txt'}`);
+        },
+      },
+      {
         name: 'artifact-page',
         closeBundle() {
           if (!artifact || !existsSync(`${here}/${outDir}/index.html`)) return;
@@ -60,6 +73,11 @@ export default defineConfig(({ mode }) => {
       chunkSizeWarningLimit: 1500,
       rolldownOptions: {
         input: { home: 'index.html', ...Object.fromEntries(tools.map((d) => [d, `${d}/index.html`])) },
+        // Not every server knows .mjs as a script.
+        output: {
+          assetFileNames: (a: { names: string[] }) =>
+            a.names[0]?.endsWith('.mjs') ? 'assets/[name]-[hash].js' : 'assets/[name]-[hash][extname]',
+        },
       },
     },
   };

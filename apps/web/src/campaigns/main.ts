@@ -6,6 +6,7 @@ import { beforeLeaving, library, savedText } from '../shared/host.ts';
 import { esc } from '../shared/html.ts';
 import { put } from '../shared/put.ts';
 import { prose, readFacts, tell, today } from '../shared/story.ts';
+import { closeBook, isOpen, openImport } from './book/panel.ts';
 import { move, readNpcs, readOutline } from './scenes.ts';
 import * as V from './view.ts';
 
@@ -86,10 +87,14 @@ function reshow(id: string): void {
 let tab = new URLSearchParams(location.search).get('tab') === 'people' ? 'people' : 'story';
 function show(): void {
   const c = now;
-  $('start').hidden = !!c;
-  $('campaign').hidden = !c || tab !== 'story';
-  $('people').hidden = !c || tab !== 'people';
-  $('tabs').hidden = $('acts').hidden = $('b-all').hidden = !c;
+  const book = isOpen();
+  $('book').hidden = !book;
+  $('start').hidden = !!c || book;
+  $('campaign').hidden = !c || tab !== 'story' || book;
+  $('people').hidden = !c || tab !== 'people' || book;
+  $('tabs').hidden = !c || book;
+  $('b-book').hidden = book;
+  $('acts').hidden = $('b-all').hidden = !c;
   $('b-undo').hidden = !c || !past.length;
   $('name').textContent = c?.name ?? 'Campaigns';
   document.title = `${c ? `${c.name} · ` : ''}Campaigns · DnDMachine`;
@@ -160,11 +165,15 @@ async function route(message = ''): Promise<void> {
   }
 }
 function go(id: string, message = ''): void {
+  closeBook();
   history.pushState(null, '', id ? `?id=${encodeURIComponent(id)}` : location.pathname);
   scrollTo(0, 0);
   void route(message);
 }
-addEventListener('popstate', () => void route());
+addEventListener('popstate', () => {
+  closeBook();
+  void route();
+});
 /** Another page may have added a map or an encounter, or changed hit points. */
 async function refresh(): Promise<void> {
   const before = now;
@@ -202,6 +211,35 @@ function having(c: Campaign, kind: Held, id: string): Campaign {
   const next = c[kind].includes(id) ? c : { ...c, [kind]: [...c[kind], id] };
   const map = kind === 'encounters' && world.encounters.find((e) => e.id === id)?.mapId;
   return map ? having(next, 'maps', map) : next;
+}
+
+/** Make a campaign from a PDF, or add one to the campaign that is open. */
+async function importBook(): Promise<void> {
+  const into = now?.id;
+  await saveNow();
+  await openImport($('book'), {
+    into: () => (into ? (now ?? undefined) : undefined),
+    shown: show,
+    items: () => world.items,
+    async save(made) {
+      // An item of theirs with the same name stays as it is.
+      const used = new Set((await library.list('items')).map((x) => x.id));
+      const moved = new Map<string, string>();
+      for (const item of made.items) {
+        let id = item.id;
+        while (used.has(id)) id += '-2';
+        used.add(id);
+        moved.set(item.id, id);
+        await library.save('items', { ...item, id });
+      }
+      for (const m of made.maps) await library.save('maps', m);
+      for (const e of made.encounters) await library.save('encounters', e);
+      const c = { ...made.campaign, items: made.campaign.items.map((i) => moved.get(i) ?? i) };
+      await library.save('campaigns', c);
+      const n = made.campaign.scenes.length - (into ? (now?.scenes.length ?? 0) : 0);
+      go(c.id, into ? `${n} scenes were added.` : `“${c.name}” is ready.`);
+    },
+  });
 }
 
 const actions: Record<string, (v: string, el: HTMLElement, c: Campaign) => void> = {
@@ -286,6 +324,7 @@ document.addEventListener('click', (e) => {
     e.preventDefault();
     return go(v);
   }
+  if (a === 'book') return void importBook();
   if (now) actions[a]?.(v, el, now);
 });
 document.addEventListener('input', (e) => {

@@ -68,6 +68,8 @@ Done: campaigns. A campaign holds ids, never copies, so one map can be in severa
 
 Done: the story. A scene has `read` (to read aloud), `key` (its number on the map: label 12 or 12A is scene 12), `part` (its chapter), `npcs` and an encounter. An NPC has `facts`, ticked off when the party learns them. `apps/web/src/shared/story.ts` draws both for the campaign page and the Story tab of a map. None of it goes to the party screen.
 
+Done: campaigns from a PDF (`apps/web/src/campaigns/book`). `pdf.ts` opens the file in the browser with pdf.js, `text.ts` puts its text in reading order, `ask.ts` has the questions to Claude and the shape of the answers, `run.ts` asks them two at a time, `draw-map.ts` draws a map from places measured on the page, and `build.ts` checks everything and puts the campaign together. Text to read aloud is never in an answer: Claude names its first and last words, and it is copied from the PDF. Claude can be asked only in the artifact (`claude` in `src/shared/host.ts`), which has to declare `sample` with `images`. The book and its text are never stored, only what the DM keeps.
+
 Done: homebrew subclasses, feats and spells (`apps/web/homebrew`). They use the same effects as items. A character keeps its own copy in `brew`, and the page offers an update when the original changes.
 
 ### Known limits of homebrew

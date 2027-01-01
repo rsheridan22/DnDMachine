@@ -292,5 +292,5 @@ export function start(list: Campaign[], w: World): string {
           )
           .join('')}</div>`
       : ''
-  }<section class="grp"><h3>New campaign</h3><p>Keep the party, the adventure, its maps, encounters and treasure, and your session notes in one place.</p><form id="f-new" class="row"><label>Name<input id="new-name" maxlength="120" placeholder="The Sunken Keep" required></label><button class="pri">Make the campaign</button></form></section><section class="grp"><h3>From a file</h3><label>Load a campaign you downloaded<input type="file" id="load" accept=".json,application/json"></label></section>`;
+  }<section class="grp"><h3>New campaign</h3><p>Keep the party, the adventure, its maps, encounters and treasure, and your session notes in one place.</p><form id="f-new" class="row"><label>Name<input id="new-name" maxlength="120" placeholder="The Sunken Keep" required></label><button class="pri">Make the campaign</button></form></section><section class="grp"><h3>From a PDF</h3><p>Claude reads an adventure you own and makes a campaign of it: scenes, people, encounters and rough maps, for you to check.</p><button data-a="book">Choose a PDF</button></section><section class="grp"><h3>From a file</h3><label>Load a campaign you downloaded<input type="file" id="load" accept=".json,application/json"></label></section>`;
 }
