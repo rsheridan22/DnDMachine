@@ -67,11 +67,13 @@ export interface Light {
   at: number[];
   feet: number;
 }
-/** A fire on the map lights as much as a torch: 20 feet bright and 20 more dim. */
+/** A fire or a lit fireplace on the map lights as much as a torch: 20 feet bright and 20 more dim. */
 export const FIRE = 40;
 /** The lights of a map: fires, and what tokens carry. */
 export const lightsOf = (map: GameMap, tokens = map.tokens): Light[] => [
-  ...map.terrain.flatMap((t, i) => (readSquare(t).prop === 'fire' ? [{ at: [i], feet: FIRE }] : [])),
+  ...map.terrain.flatMap((t, i) =>
+    ['fire', 'hearth'].includes(readSquare(t).prop) ? [{ at: [i], feet: FIRE }] : [],
+  ),
   ...tokens.flatMap((t) => (t.light ? [{ at: squaresOf(map, t), feet: t.light }] : [])),
 ];
 
