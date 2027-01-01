@@ -328,6 +328,14 @@ const DRAW: Record<string, (c: Ctx, plain: () => void) => void> = {
     c.fillStyle = '#3f5a37';
     c.fillRect(0.33, 0.222, 0.34, 0.05);
   },
+  /** Nothing in particular: a dumbwaiter, a hatch, a shaft, a safe. It stands against the wall. */
+  small(c, plain) {
+    c.lineWidth = 0.03;
+    box(c, 0.31, 0.14, 0.38, 0.38, 0.02, '#b9b2a6', '#2e2a27');
+    plain();
+    c.lineWidth = 0.02;
+    box(c, 0.365, 0.195, 0.27, 0.27, 0.01, '#6b655e', '#2e2a27');
+  },
   chest(c, plain) {
     c.lineWidth = 0.035;
     box(c, 0.14, 0.24, 0.72, 0.52, 0.06, WOOD, EDGE);
