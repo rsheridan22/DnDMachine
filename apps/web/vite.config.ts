@@ -55,7 +55,7 @@ export default defineConfig(({ mode }) => {
           const from = `${dirname(createRequire(import.meta.url).resolve('pdfjs-dist/package.json'))}/wasm`;
           for (const f of readdirSync(from))
             if (/^(openjpeg|jbig2|qcms)|^LICENSE/.test(f) && !/QUICKJS/.test(f))
-              cpSync(`${from}/${f}`, `${here}/${outDir}/pdf/${f}`);
+              cpSync(`${from}/${f}`, `${here}/${outDir}/pdf/${f}${f.includes('.') ? '' : '.txt'}`);
         },
       },
       {
