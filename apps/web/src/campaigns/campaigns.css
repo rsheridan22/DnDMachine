@@ -204,3 +204,92 @@ form > .pri {
 .aloud + p {
   margin-top: 10px;
 }
+#book .acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 20px;
+}
+#book h2:focus {
+  outline: none;
+}
+#book .row {
+  justify-content: flex-start;
+  align-items: center;
+  gap: 8px 16px;
+}
+#book .row > * {
+  flex: none;
+}
+#book .row label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#book .row input {
+  width: 6em;
+}
+#book .note {
+  border-left: 4px solid var(--gold);
+  padding: 8px 12px;
+}
+.pages {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 10px;
+}
+.pages label {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  padding: 6px;
+  border: 2px solid var(--line);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.pages label:has(:checked) {
+  border-color: var(--gold);
+}
+.pages input {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 1;
+}
+.leaf {
+  display: block;
+  min-height: 60px;
+  background: #8882;
+}
+.leaf canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.pair {
+  margin: 16px 0;
+}
+.pair > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  align-items: start;
+  margin-top: 8px;
+}
+.jobs li {
+  padding: 4px 0;
+}
+.jobs .asking {
+  font-weight: 700;
+}
+.jobs .failed small {
+  font-weight: 700;
+}
+.found {
+  columns: 2 260px;
+}
+@media (max-width: 600px) {
+  .pair > div {
+    grid-template-columns: 1fr;
+  }
+}

@@ -12,7 +12,8 @@ export default defineConfig({
     ...(existsSync(chromium) ? { launchOptions: { executablePath: chromium } } : {}),
   },
   webServer: {
-    command: `npm run build && npm run preview -w apps/web -- --port ${port} --strictPort`,
+    // The version for claude.ai is served from a folder in the other one, for what only works there.
+    command: `npm run build && npm run build:artifact -w apps/web && node -e "fs.cpSync('apps/web/dist-artifact','apps/web/dist/claude',{recursive:true})" && npm run preview -w apps/web -- --port ${port} --strictPort`,
     port,
     reuseExistingServer: false,
   },

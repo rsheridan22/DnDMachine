@@ -24,8 +24,8 @@
             <h1 id="name" tabindex="-1">Campaigns</h1>
             <p id="line"></p>
             <div class="acts" id="acts" hidden>
-              <button data-a="rename">Rename</button><button data-a="download">Download</button
-              ><button data-a="delete">Delete</button>
+              <button data-a="rename">Rename</button><button id="b-book" data-a="book">Add from a PDF</button
+              ><button data-a="download">Download</button><button data-a="delete">Delete</button>
             </div>
           </div>
         </div>
@@ -34,6 +34,7 @@
     <main id="main" class="wrap">
       <noscript>This page needs JavaScript.</noscript>
       <div id="start"></div>
+      <section id="book" class="grp" hidden></section>
       <div id="tabs" role="tablist" aria-label="Parts of the campaign" hidden></div>
       <section id="people" class="grp" role="tabpanel" aria-labelledby="tab-people" hidden></section>
       <div id="campaign" class="split" role="tabpanel" aria-labelledby="tab-story" hidden>

@@ -12,7 +12,19 @@ export const inArtifact = hosted;
 
 type Rows = { id: string }[];
 let watching: { rows: (rows: Rows) => void; lost: () => void } | null = null;
-const calls = new Map<number, { ok: (v: any) => void; no: (e: Error) => void }>();
+/** What went wrong, with the code of a question to Claude. */
+export class HostError extends Error {
+  constructor(
+    message: string,
+    readonly code = '',
+  ) {
+    super(message);
+  }
+}
+const calls = new Map<
+  number,
+  { ok: (v: any) => void; no: (e: Error) => void; part?: (letters: number) => void }
+>();
 let last = 0;
 let onAccount = false;
 const link = new Promise<MessagePort | null>((resolve) => {
@@ -26,17 +38,19 @@ const link = new Promise<MessagePort | null>((resolve) => {
     if ('rows' in data) return watching?.rows(data.rows);
     if ('lost' in data) return lost();
     const c = calls.get(data.n);
+    if ('letters' in data) return c?.part?.(data.letters);
     calls.delete(data.n);
-    if ('error' in data) c?.no(new Error(data.error));
+    if ('error' in data) c?.no(new HostError(data.error, data.code));
     else c?.ok(data.value);
   };
   const page = location.pathname.split('/').at(-2) ?? '';
   window.parent.postMessage({ dndmachine: 'hello', page }, '*', [port2]);
 });
-const ask = async <T>(op: string, ...args: unknown[]): Promise<T> => {
+const ask = <T>(op: string, ...args: unknown[]): Promise<T> => call(op, args);
+const call = async <T>(op: string, args: unknown[], part?: (letters: number) => void): Promise<T> => {
   const port = (await link)!;
   return new Promise<T>((ok, no) => {
-    calls.set(++last, { ok, no });
+    calls.set(++last, { ok, no, ...(part ? { part } : {}) });
     port.postMessage({ n: last, op, args });
   });
 };
@@ -118,6 +132,17 @@ addEventListener('click', async (e) => {
   await Promise.race([finish(), new Promise((ok) => setTimeout(ok, 4000))]);
   location.href = a.href;
 });
+/** Questions to Claude. They use the viewer's own allowance, and only the artifact can send them. */
+export const claude = {
+  /** Whether it can be asked here, and with pictures. */
+  can: async (): Promise<{ images: boolean } | null> => (hosted ? ask('claude') : null),
+  /** The answer as data. `part` is told how many letters are written so far. */
+  json: (question: string, images: Blob[] = [], part?: (letters: number) => void): Promise<unknown> =>
+    call('ask', [question, images], part),
+  /** Ends every question that is not answered yet. */
+  stop: (): Promise<void> => ask('hush'),
+};
+
 /** What to show after saving. */
 export const savedText = (): string => (onAccount ? 'Saved to your account' : 'Saved in this browser');
 
