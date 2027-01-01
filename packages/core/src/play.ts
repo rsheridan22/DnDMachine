@@ -159,7 +159,7 @@ export function readMap(input: unknown): GameMap {
   const height = int(x.height, 1, MAP_MAX, 20);
   const terrain = list(x.terrain, width * height).map((t) => text(t, 30));
   while (terrain.length < width * height) terrain.push('');
-  const doors = ['open', 'closed', 'locked', 'secret'];
+  const doors = ['open', 'closed', 'locked', 'secret', 'window', 'window-open', 'window-shut'];
   return {
     id: id(x.id, 'map'),
     v: 1,

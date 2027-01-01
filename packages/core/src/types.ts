@@ -280,13 +280,16 @@ export interface GameMap extends Entity {
   height: number;
   feetPerSquare: number;
   terrain: string[];
-  /** `rail` makes it a railing: it stops walking, but not sight. */
+  /**
+   * `rail` makes it a railing: it stops walking, but not sight. A `door` can also be a window: shut (`window`), open or
+   * broken (`window-open`) or behind shutters (`window-shut`).
+   */
   walls: {
     x1: number;
     y1: number;
     x2: number;
     y2: number;
-    door?: 'open' | 'closed' | 'locked' | 'secret';
+    door?: 'open' | 'closed' | 'locked' | 'secret' | 'window' | 'window-open' | 'window-shut';
     rail?: true;
   }[];
   /** `big` is for the name of a region. `to` is the map that the label opens. */

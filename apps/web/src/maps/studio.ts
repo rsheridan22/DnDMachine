@@ -45,7 +45,7 @@ import { reach, type Mode, type Reach } from './reach.ts';
 import { sees, sight } from './sight.ts';
 import { Stage } from './stage.ts';
 import { helpOf, toolOf, toolsFor, type ToolId } from './tools.ts';
-import { edgesOf, nearestEdge, setLine, wallAt, type Door, type Line } from './walls.ts';
+import { doorName, edgesOf, nearestEdge, setLine, wallAt, type Door, type Line } from './walls.ts';
 
 export type Picked =
   | { kind: 'token'; id: string }
@@ -91,6 +91,7 @@ export class Studio {
   ground = 'stone';
   size = 1;
   door: Door = 'closed';
+  glass: Door = 'window';
   /** The wall tool draws railings. */
   rail = false;
   object = 'stairs-up';
@@ -697,9 +698,13 @@ export class Studio {
       case 'fill':
         if (at !== null) this.commit(M.fill(map, Math.floor(p.x), Math.floor(p.y), this.ground));
         break;
-      case 'door': {
+      case 'door':
+      case 'window': {
         const on = nearestEdge(p.x, p.y, map.width, map.height);
-        this.commit({ ...map, walls: setLine(map.walls, on, this.door) });
+        this.commit({
+          ...map,
+          walls: setLine(map.walls, on, this.tool === 'window' ? this.glass : this.door),
+        });
         break;
       }
       case 'object':
@@ -1046,7 +1051,7 @@ export class Studio {
       [
         `Column ${Math.floor(p.x) + 1}, row ${Math.floor(p.y) + 1}: ${M.terrainName(s.ground).toLowerCase()}`,
         s.prop && (M.propOf(s.prop)?.name ?? 'object').toLowerCase(),
-        door && (door.door ? `${door.door} door` : door.rail ? 'railing' : 'wall'),
+        door && (door.door ? doorName(door.door) : door.rail ? 'railing' : 'wall'),
         ...here.map((t) => t.label),
         ...labels.map((l) => `label “${l.text}”`),
       ]
@@ -1405,7 +1410,8 @@ export class Studio {
       this.frame(ctx, Math.round(p.x - n / 2), Math.round(p.y - n / 2), n, n, px);
     } else if (tool === 'box' || tool === 'fill' || tool === 'room' || tool === 'fog')
       this.frame(ctx, x, y, 1, 1, px);
-    else if (tool === 'door') this.mark(ctx, nearestEdge(p.x, p.y, map.width, map.height), px);
+    else if (tool === 'door' || tool === 'window')
+      this.mark(ctx, nearestEdge(p.x, p.y, map.width, map.height), px);
     else if (tool === 'wall') {
       const l = this.wallLine(p, p);
       this.mark(ctx, l, px);

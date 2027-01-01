@@ -5,7 +5,7 @@ import { groundOf, readSquare } from './model.ts';
 import { cutPaths } from './paths.ts';
 import { footprint } from './reach.ts';
 import { clear } from './sight.ts';
-import { edgesOf, mergeWalls, steps, type Wall } from './walls.ts';
+import { edgesOf, mergeWalls, steps, stopsMoving, type Wall } from './walls.ts';
 
 export type Fog = { seen: string };
 const read = new WeakMap<Fog, Uint8Array>();
@@ -129,7 +129,7 @@ export function wayTo(map: GameMap, cost: Float64Array, to: number, flies = fals
   const { width, height } = map;
   const edges = edgesOf(map);
   const next = (x: number, y: number, nx: number, ny: number) =>
-    clear(map, edges, { x: x + 0.5, y: y + 0.5 }, nx, ny, !flies);
+    clear(map, edges, { x: x + 0.5, y: y + 0.5 }, nx, ny, (e) => stopsMoving(e, flies));
   /** Like walking: it can't cut the corner of a wall. */
   const free = (x: number, y: number, nx: number, ny: number) =>
     x === nx || y === ny

@@ -1,15 +1,15 @@
-// What can be seen from where. Walls, doors that are not open and solid rock block the view. Railings do not. No page code.
+// What can be seen from where. Walls, doors that are not open and solid rock block the view. Railings and glass do not. No page code.
 import type { GameMap, MapToken } from '@dnd/core';
 import type { Point } from './measure.ts';
 import { solid } from './kinds.ts';
 import { groundOf } from './model.ts';
 import { footprint } from './reach.ts';
-import { edgesOf, type Edges } from './walls.ts';
+import { edgesOf, stopsSight, type Edges } from './walls.ts';
 
 /**
  * Whether a straight line from a place to the middle of square (bx, by) is free. It follows the line from square to
- * square. A line exactly through a corner gets past when either way round that corner is free. `rails` makes railings
- * count as walls, for the way somebody walked.
+ * square. A line exactly through a corner gets past when either way round that corner is free. `shut`
+ * says which sides of a square stop the line, when it is not about seeing.
  */
 export function clear(
   map: GameMap,
@@ -17,11 +17,10 @@ export function clear(
   from: Point,
   bx: number,
   by: number,
-  rails = false,
+  shut = stopsSight,
 ): boolean {
   const [dx, dy] = [bx + 0.5 - from.x, by + 0.5 - from.y];
   const [sx, sy] = [Math.sign(dx), Math.sign(dy)];
-  const shut = (e: number) => e === 1 || e === 2 || (rails && e === 4);
   // The last square may be rock: its near face can be seen.
   const rock = (x: number, y: number) =>
     !(x === bx && y === by) && solid(groundOf(map.terrain[y * map.width + x]));

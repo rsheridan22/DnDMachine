@@ -3,10 +3,10 @@ import type { GameMap, MapToken } from '@dnd/core';
 import type { Point, Space } from './measure.ts';
 import { footprint } from './reach.ts';
 import { clear } from './sight.ts';
-import type { Edges } from './walls.ts';
+import { stopsAreas, type Edges } from './walls.ts';
 
 export const GRID_RULE =
-  'A square counts when its middle is inside the area. Areas start at the corner or side of a square and are stopped by walls, shut doors and solid rock. A diagonal square counts the same as a straight one.';
+  'A square counts when its middle is inside the area. Areas start at the corner or side of a square and are stopped by walls, shut doors, shut windows and solid rock. A diagonal square counts the same as a straight one.';
 
 export type Kind = 'cone' | 'line' | 'cube' | 'sphere' | 'cylinder' | 'emanation';
 /** Lengths are in feet. `size` is the radius, the length of a cone or line, or the side of a cube. */
@@ -214,7 +214,11 @@ export function covered(map: GameMap, edges: Edges, a: Placed): Set<number> {
   for (let y = Math.max(0, Math.floor(Math.min(...ys))); y < Math.min(map.height, Math.max(...ys)); y++)
     for (let x = Math.max(0, Math.floor(Math.min(...xs))); x < Math.min(map.width, Math.max(...xs)); x++) {
       const i = y * map.width + x;
-      if (!own.has(i) && inArea(a, x + 0.5, y + 0.5) && from.some((p) => clear(map, edges, p, x, y)))
+      if (
+        !own.has(i) &&
+        inArea(a, x + 0.5, y + 0.5) &&
+        from.some((p) => clear(map, edges, p, x, y, stopsAreas))
+      )
         out.add(i);
     }
   return out;

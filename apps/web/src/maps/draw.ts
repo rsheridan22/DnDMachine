@@ -8,7 +8,7 @@ import { readSquare } from './model.ts';
 import { drawProp } from './props.ts';
 import { hash, noise } from './random.ts';
 import { canvas, forget, shading, texture } from './textures.ts';
-import { edgesOf, type Edges, type Wall } from './walls.ts';
+import { edgesOf, isWindow, type Door, type Edges, type Wall } from './walls.ts';
 
 type Ctx = CanvasRenderingContext2D;
 export interface Area {
@@ -364,6 +364,54 @@ function drawRails(ctx: Ctx, rails: Wall[], px: number): void {
   ctx.restore();
 }
 
+/** A window in a wall that runs from (0, 0) to (long, 0): a sill as wide as the wall, and what stands on it. */
+function drawWindow(
+  ctx: Ctx,
+  kind: Door,
+  long: number,
+  px: number,
+  rect: (colour: string, x: number, y: number, wide: number, high: number) => void,
+  shadow: (on: boolean) => void,
+): void {
+  const half = THICK / 2;
+  shadow(true);
+  rect(DARK, 0, -half - 0.025, long, THICK + 0.05);
+  shadow(false);
+  rect('#e6dfd0', 0, -half + 0.01, long, THICK - 0.02);
+  const [a, b] = [0.15, long - 0.15];
+  if (kind === 'window-shut') {
+    rect('#371d0c', a, -0.075, b - a, 0.15);
+    for (let x = a + 0.02; x < b - 0.03; x += 0.08)
+      rect('#9a6031', x, -0.055, Math.min(0.06, b - 0.02 - x), 0.11);
+  } else {
+    // Glass is a bright blue line. Without it, the dark opening shows, and a few splinters.
+    rect('#22384a', a, -0.06, b - a, 0.12);
+    if (kind === 'window') {
+      rect('#8fd0ee', a, -0.04, b - a, 0.08);
+      rect('rgba(255,255,255,.75)', a, -0.032, b - a, 0.022);
+      const panes = Math.max(2, Math.round(long * 2));
+      for (let i = 1; i < panes; i++) rect('#3b2210', a + ((b - a) * i) / panes - 0.018, -0.06, 0.036, 0.12);
+    } else {
+      ctx.fillStyle = '#a9def5';
+      for (const [x, y, s] of [
+        [a, -0.06, 0.13],
+        [b, 0.06, -0.13],
+        [a + (b - a) * 0.42, 0.06, -0.07],
+        [a + (b - a) * 0.6, -0.06, 0.08],
+      ] as const) {
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + s, y);
+        ctx.lineTo(x + s * 0.2, y + Math.sign(s) * 0.11);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+  }
+  for (const x of [a - 0.05, b]) rect('#3b2210', x, -half + 0.01, 0.05, THICK - 0.02);
+  if (px >= 16) rect('rgba(40,28,28,.28)', 0, half - 0.04, long, 0.03);
+}
+
 function drawDoor(ctx: Ctx, w: Wall, px: number): void {
   const long = Math.hypot(w.x2 - w.x1, w.y2 - w.y1);
   if (!long) return;
@@ -404,6 +452,11 @@ function drawDoor(ctx: Ctx, w: Wall, px: number): void {
     ctx.scale(0.01, 0.01);
     ctx.font = "800 29px 'Alegreya Sans', sans-serif";
     ctx.fillText('S', 0, 1.5);
+    ctx.restore();
+    return;
+  }
+  if (isWindow(w.door)) {
+    drawWindow(ctx, w.door!, long, px, rect, shadow);
     ctx.restore();
     return;
   }

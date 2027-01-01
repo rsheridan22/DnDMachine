@@ -3,7 +3,7 @@ import type { GameMap, MapToken } from '@dnd/core';
 import { solid as blocks } from './kinds.ts';
 import { groundOf } from './model.ts';
 import type { Speeds } from './creature.ts';
-import { edgesOf } from './walls.ts';
+import { edgesOf, stopsMoving } from './walls.ts';
 
 /** Ground that costs double: rubble and mud, but also snow, ice and shallow water, as the 2024 rules have it. */
 export const DIFFICULT = new Set(['rubble', 'mud', 'snow', 'ice', 'water']);
@@ -28,7 +28,7 @@ export interface Reach {
 }
 
 /**
- * Walk outwards from a token. Walls and doors that are not open stop it, railings too unless it flies, and it can't cut the corner of a wall. A
+ * Walk outwards from a token. Walls and doors and windows that are not open stop it, railings too unless it flies, and it can't cut the corner of a wall. A
  * diagonal square costs the same as a straight one. Creatures on the other side block the way; it can pass its own
  * side but not stop there.
  */
@@ -47,7 +47,7 @@ export function reach(map: GameMap, token: MapToken, speeds: Speeds, mode: Mode)
       if (token.ref && t.ref.type !== token.ref.type) foes.add(i);
     }
   }
-  const shut = (e: number) => e === 1 || e === 2 || (e === 4 && mode !== 'fly');
+  const shut = (e: number) => stopsMoving(e, mode === 'fly');
   /** Whether one square can be left for a neighbour. */
   const step = (x: number, y: number, dx: number, dy: number): boolean => {
     const solid = (sx: number, sy: number) => enter[sy * width + sx] === Infinity;

@@ -525,3 +525,20 @@ test('a balcony gets a railing, drawn with the wall tool', async ({ page }) => {
   await click(page, 3.5, 4.05);
   expect((await savedMap(page)).walls.filter((w) => w.rail)).toHaveLength(3);
 });
+
+test('a window is set in a wall, broken and turned back into wall', async ({ page }) => {
+  await newMap(page, 8, 6, 'wood');
+  await page.keyboard.press('w');
+  await drag(page, 1, 2, 7, 2);
+  await page.keyboard.press('k');
+  await click(page, 3.5, 2.05);
+  const doors = async () => (await savedMap(page)).walls.map((w) => w.door);
+  expect(await doors()).toEqual([undefined, 'window', undefined]);
+  await page.keyboard.press('v');
+  await click(page, 3.5, 2);
+  await expect(page.locator('#picked h3')).toHaveText('Window');
+  await page.locator('#picked').getByRole('button', { name: 'Open or broken' }).click();
+  expect(await doors()).toEqual([undefined, 'window-open', undefined]);
+  await page.locator('#picked').getByRole('button', { name: 'Turn into wall' }).click();
+  expect(await doors()).toEqual([undefined]);
+});
