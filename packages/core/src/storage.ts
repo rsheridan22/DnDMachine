@@ -148,6 +148,10 @@ export class Library {
       [...c.encounters, ...used('encounterId')].includes(x.id),
     );
     const mapIds = new Set([...c.maps, ...used('mapId'), ...encounters.map((x) => x.mapId)]);
+    // And the maps that their labels open.
+    const all = (await this.backend.all('maps')).map(readMap);
+    for (const id of mapIds)
+      for (const l of all.find((m) => m.id === id)?.labels ?? []) if (l.to) mapIds.add(l.to);
     const maps = await pick('maps', (x) => mapIds.has(x.id));
     // Characters who are only in an encounter or on a map belong to it as well.
     const people = new Set([
@@ -215,6 +219,13 @@ export class Library {
         await this.save(kind, record as never);
         (added[kind] as unknown[]).push(record);
       }
+    }
+    // Maps can open each other, so their links wait until every map has its id.
+    for (const map of added.maps) {
+      const ids = map.labels.map((l) => (l.to ? moved.get(`maps/${l.to}`) : undefined));
+      if (!ids.some(Boolean)) continue;
+      map.labels = map.labels.map((l, i) => (ids[i] ? { ...l, to: ids[i] } : l));
+      await this.save('maps', map);
     }
     if (!KINDS.some((k) => added[k].length)) throw new Error('Nothing in that file could be read.');
     return { added, skipped };

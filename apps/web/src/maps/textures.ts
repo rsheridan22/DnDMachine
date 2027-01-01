@@ -597,6 +597,49 @@ const TEXTURES: Record<string, Texture> = {
     },
   },
 };
+const paper = (a: Colour, b: Colour, c: Colour, seed: number, n: number, marks: string[]): Texture => ({
+  base: () => base([a, b, c], cloud(0.5, seed), 0.045),
+  detail: (ctx) => scatter(ctx, n, seed + 1, stroke(marks, 0.16, 0.02, 0.05, 0, 7)),
+});
+type Colour = [number, number, number];
+/** Painted paper, for continents. Mountains and trees are drawn on top in land.ts. */
+Object.assign(TEXTURES, {
+  plains: paper([196, 196, 132], [208, 206, 146], [220, 214, 160], 201, 300, ['rgba(110,112,58,.16)']),
+  forest: paper([142, 160, 98], [156, 174, 108], [170, 184, 120], 203, 300, ['rgba(60,84,40,.2)']),
+  hills: paper([192, 176, 118], [206, 188, 130], [216, 200, 146], 205, 300, ['rgba(110,84,44,.18)']),
+  mountains: paper([170, 156, 132], [186, 172, 148], [200, 188, 164], 207, 420, ['rgba(80,62,48,.2)']),
+  desert: paper([226, 200, 138], [234, 210, 152], [242, 222, 170], 209, 300, ['rgba(160,116,58,.18)']),
+  swamp: paper([130, 148, 110], [144, 160, 120], [158, 170, 130], 211, 300, ['rgba(50,76,66,.25)']),
+  tundra: paper([214, 222, 224], [226, 232, 232], [238, 242, 240], 213, 200, ['rgba(120,140,160,.18)']),
+  waste: paper([150, 124, 110], [166, 138, 120], [180, 152, 134], 215, 420, ['rgba(60,36,30,.25)']),
+  sea: paper([74, 124, 146], [86, 138, 158], [98, 150, 168], 217, 160, ['rgba(220,240,240,.1)']),
+  coast: paper([112, 164, 176], [124, 176, 184], [138, 188, 192], 219, 160, ['rgba(230,246,244,.14)']),
+  field: {
+    base: () =>
+      base(
+        [
+          [150, 128, 66],
+          [172, 150, 80],
+          [188, 168, 96],
+        ],
+        cloud(1, 221),
+        0.05,
+      ),
+    detail: (ctx: Ctx) => {
+      for (let y = 0; y < S * 4; y++) {
+        ctx.fillStyle = y % 2 ? 'rgba(84,62,26,.38)' : 'rgba(132,146,62,.42)';
+        ctx.fillRect(0, y / 4 + 0.03, S, 0.13);
+      }
+      scatter(
+        ctx,
+        500,
+        223,
+        stroke(['rgba(94,112,40,.5)', 'rgba(220,200,120,.35)'], 0.1, 0.03, 0.02, 0, 0.4),
+      );
+    },
+  },
+} satisfies Record<string, Texture>);
+
 /** Ground this version does not know, for example from a newer file. */
 const OTHER: Texture = {
   base: () =>

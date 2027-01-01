@@ -4,21 +4,25 @@ import { changeCampaign, joinCampaign } from '../shared/campaign.ts';
 import { beforeLeaving, library, savedText } from '../shared/host.ts';
 import { put } from '../shared/put.ts';
 import { download } from '../shared/download.ts';
-import { picture } from './draw.ts';
+import { drawGround, picture, sceneOf } from './draw.ts';
 import * as F from './fight.ts';
 import { turnBar } from './fight-panel.ts';
 import { DARK } from './fog-draw.ts';
+import { generateLand, type LandOptions } from './continent.ts';
 import { generate, type DungeonOptions } from './generate.ts';
+import { aboutOf, kindOf, MILE, type MapKind } from './kinds.ts';
 import { newMap, resize } from './model.ts';
 import { layout, type Paper, type Turn } from './paging.ts';
-import { shift, side, start, toolbar, views, zoomBar, type Panel, type Tab } from './panels.ts';
+import { kindChoice, shift, side, start, toolbar, views, zoomBar, type Panel, type Tab } from './panels.ts';
 import { placeEncounter } from './place.ts';
 import { partyBox, PartyScreen } from './party.ts';
 import { drawProp } from './props.ts';
 import { fileName, printMap, savePng, SIZES, tooLarge } from './share.ts';
 import { Studio, type Look } from './studio.ts';
 import { texture } from './textures.ts';
-import { TOOLS, toolOf, type ToolId } from './tools.ts';
+import { toolOf, toolsFor, type ToolId } from './tools.ts';
+import { building, generateTown, type TownOptions } from './town.ts';
+import type { Path } from './paths.ts';
 import { mergeWalls, setLine, type Door } from './walls.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -39,6 +43,7 @@ const panel: Panel = {
   exportPlayers: false,
   paper: /^en-(US|CA)|^es-MX/.test(navigator.language) ? 'letter' : 'a4',
   turn: 'auto',
+  fit: true,
   busy: '',
   loading: true,
   hit: { amount: '', type: '', saved: new Set(), half: true },
@@ -118,17 +123,44 @@ function swatches(): void {
     '#side canvas[data-ground]:not([data-done])',
   )) {
     c.dataset.done = '1';
-    c.getContext('2d')!.drawImage(texture(c.dataset.ground!, 64), 0, 0, 88, 56, 0, 0, 88, 56);
+    const ctx = c.getContext('2d')!;
+    const kind = studio!.map.kind;
+    if (kind) sample(ctx, kind, c.dataset.ground!);
+    else ctx.drawImage(texture(c.dataset.ground!, 64), 0, 0, 88, 56, 0, 0, 88, 56);
   }
   for (const c of document.querySelectorAll<HTMLCanvasElement>(
     '#side canvas[data-object]:not([data-done])',
   )) {
     c.dataset.done = '1';
     const ctx = c.getContext('2d')!;
-    ctx.drawImage(texture('stone', 64), 0, 0, 80, 80, 0, 0, 80, 80);
-    ctx.scale(80, 80);
-    drawProp(ctx, c.dataset.object!, 0, 0, 0, 80);
+    const { kind } = studio!;
+    ctx.drawImage(
+      texture({ battle: 'stone', town: 'grass', continent: 'plains' }[kind], 64),
+      0,
+      0,
+      80,
+      80,
+      0,
+      0,
+      80,
+      80,
+    );
+    // Signs on a continent are larger than their square.
+    const px = kind === 'continent' ? 46 : 80;
+    ctx.scale(px, px);
+    const at = (80 / px - 1) / 2;
+    drawProp(ctx, c.dataset.object!, 0, at, at, px);
   }
+}
+/** A piece of a town or continent with one kind of ground. */
+function sample(ctx: CanvasRenderingContext2D, kind: 'town' | 'continent', ground: string): void {
+  const [w, h] = ground.startsWith('roof-') ? [4, 3] : [6, 4];
+  const map: GameMap = { ...newMap('', w, h, 5, ground), kind };
+  const px = Math.ceil(88 / w);
+  ctx.save();
+  if (ground.startsWith('roof-')) ctx.translate(0, -5);
+  drawGround(ctx, sceneOf(map), { x: 0, y: 0, w, h }, px, false);
+  ctx.restore();
 }
 /** The map with the edges of the sheets of paper over it. */
 let small: { map: GameMap; grid: boolean; image: Promise<HTMLCanvasElement> } | null = null;
@@ -136,7 +168,8 @@ async function sheetView(): Promise<void> {
   const c = document.querySelector<HTMLCanvasElement>('#sheet-view');
   if (!c || !studio) return;
   const map = panel.exportPlayers ? studio.forPlayers(studio.map) : studio.map;
-  const l = layout(map.width, map.height, panel.paper, panel.turn);
+  const fit = !!map.kind && panel.fit;
+  const l = layout(map.width, map.height, panel.paper, panel.turn, fit);
   if (!small || small.map !== studio.map || small.grid !== panel.exportPlayers)
     small = { map: studio.map, grid: panel.exportPlayers, image: thumbnail(map, panel.exportPlayers) };
   const image = await small.image;
@@ -145,6 +178,7 @@ async function sheetView(): Promise<void> {
   c.height = Math.round(map.height * s);
   const ctx = c.getContext('2d')!;
   ctx.drawImage(image, 0, 0, 600, c.height);
+  if (fit) return;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   for (const p of l.sheets) {
@@ -176,6 +210,8 @@ const thumbnail = (map: GameMap, players = false): Promise<HTMLCanvasElement> =>
   );
 };
 
+/** The kind of map chosen on the first page. */
+let making: MapKind = 'battle';
 const newSeed = () => Math.random().toString(36).slice(2, 7);
 async function showStart(message = ''): Promise<void> {
   await saveNow();
@@ -191,7 +227,7 @@ async function showStart(message = ''): Promise<void> {
   $('saved').textContent = '';
   document.title = 'Maps · DnDMachine';
   document.body.classList.remove('editing', 'players', 'fighting');
-  $('start').innerHTML = start(maps, newSeed());
+  $('start').innerHTML = start(maps, newSeed(), making);
   $('start').hidden = false;
   $('msg').textContent = message;
   scrollTo(0, 0);
@@ -255,12 +291,14 @@ async function loadOthers(): Promise<void> {
     await savingFight;
     const before = s.fight;
     const map = s.map.id;
-    const [characters, encounters, fights] = await Promise.all([
+    const [characters, encounters, fights, maps] = await Promise.all([
       library.list('characters'),
       library.list('encounters'),
       library.list('fights'),
+      library.list('maps'),
     ]);
     if (s.map.id !== map) return;
+    s.maps = maps;
     const fight = fights.find((f) => f.mapId === map) ?? null;
     // Another tab may have carried on with the fight. A change made here in the meantime wins.
     if (s.fight === before && JSON.stringify(fight) !== JSON.stringify(before)) {
@@ -278,6 +316,41 @@ async function loadOthers(): Promise<void> {
   if (!s.monsters.length) s.monsters = (await import('@dnd/content/monsters')).srdMonsters;
   panel.loading = false;
   s.update();
+}
+/** Open another saved map, such as the one behind a label. */
+async function visit(id: string): Promise<void> {
+  const map = await library
+    .list('maps')
+    .then((all) => all.find((m) => m.id === id))
+    .catch(() => undefined);
+  if (map) openMap(map);
+  else note('That map is no longer saved here.');
+}
+/** A new map for what a label names. */
+function mapFor(what: string, s: Studio, l: GameMap['labels'][number]): GameMap {
+  const seed = newSeed();
+  if (what === 'building') return building(l.text);
+  if (what === 'dungeon')
+    return {
+      ...generate({
+        seed,
+        width: 40,
+        height: 30,
+        feetPerSquare: 5,
+        rooms: 'some',
+        floor: 'stone',
+        around: 'rock',
+        secrets: true,
+        furnish: true,
+      }),
+      name: l.text,
+    };
+  // The sign above the name says how large the place is, and the land around it whether there is water.
+  const near = s.around(l, 1.6);
+  const has = (...keys: string[]) => keys.some((k) => near.some((t) => t.split('+').includes(k)));
+  const size = has('city', 'castle') ? 'city' : has('village', 'camp') ? 'village' : 'town';
+  const water = has('port', 'coast', 'sea') ? 'harbour' : s.riverNear(l, 1.6) ? 'river' : 'none';
+  return generateTown({ seed, name: l.text, size, water, walls: size !== 'village' });
 }
 async function create(map: GameMap): Promise<void> {
   // Through the reader, so that what is shown is exactly what will be read back.
@@ -546,6 +619,25 @@ const actions: Record<string, (v: string, s: Studio) => void> = {
     s.update();
   },
   turn: (_, s) => s.turnObject(),
+  path: (v, s) => {
+    s.path = v as Path['kind'];
+    s.update();
+  },
+  'path-now': (v, s) => s.picked?.kind === 'path' && s.changePath(s.picked.at, v as Path['kind']),
+  goto: (v) => void saveNow().then(() => visit(v)),
+  'make-map': (v, s) => {
+    if (s.picked?.kind !== 'label') return;
+    const { at } = s.picked;
+    const l = s.map.labels[at]!;
+    const map = mapFor(v, s, l);
+    s.changeLabel(at, { to: map.id });
+    void saveNow().then(() => create(map));
+  },
+  'whole-party': (_, s) => {
+    const again = s.hand?.type === 'party' && s.tool === 'token';
+    s.hand = again ? null : { type: 'party' };
+    s.setTool(again ? 'select' : 'token');
+  },
   'area-kind': (v, s) => {
     s.areaKind = v as Studio['areaKind'];
     s.update();
@@ -730,7 +822,7 @@ const actions: Record<string, (v: string, s: Studio) => void> = {
     );
   },
   print: (_, s) => {
-    const l = layout(s.map.width, s.map.height, panel.paper, panel.turn);
+    const l = layout(s.map.width, s.map.height, panel.paper, panel.turn, !!s.map.kind && panel.fit);
     // A map's name can give something away, so the players' printout leaves it out.
     void busy('Drawing the sheets…', () =>
       printMap(
@@ -767,7 +859,14 @@ document.addEventListener('click', (e) => {
     history.pushState(null, '', `?id=${encodeURIComponent(v)}`);
     return void route();
   }
-  if (a === 'seed') return void ($<HTMLInputElement>('dun-seed').value = newSeed());
+  if (a === 'seed') return void ($<HTMLInputElement>(v).value = newSeed());
+  if (a === 'kind') {
+    making = v as MapKind;
+    put($('kinds'), kindChoice(making));
+    for (const x of document.querySelectorAll<HTMLElement>('#start [data-kind]'))
+      x.hidden = x.dataset.kind !== making;
+    return;
+  }
   if (studio) actions[a]?.(v, studio);
 });
 $('b-maps').onclick = () => {
@@ -805,6 +904,13 @@ document.addEventListener('input', (e) => {
       return s.changeLabel(at, { text: el.value }, 'label-text');
     case 'label-secret':
       return s.changeLabel(at, { secret: el.checked || undefined });
+    case 'label-big':
+      return s.changeLabel(at, { big: el.checked || undefined });
+    case 'label-to':
+      return s.changeLabel(at, { to: el.value || undefined });
+    case 'fit':
+      panel.fit = el.value === 'one';
+      return show();
     case 'look':
       s.look = el.value as Look;
       return s.update();
@@ -887,6 +993,10 @@ document.addEventListener('change', (e) => {
   }
   if (el.dataset.i === 'feet' && studio)
     studio.commit({ ...studio.map, feetPerSquare: whole('feet', 1, 1000, studio.map.feetPerSquare) });
+  if (el.dataset.i === 'miles' && studio) {
+    const now = Math.round(studio.map.feetPerSquare / MILE);
+    studio.commit({ ...studio.map, feetPerSquare: whole('miles', 1, 1000, now) * MILE });
+  }
   if (el.dataset.i?.startsWith('label') || el.dataset.i === 'token-label') studio?.history.split();
 });
 async function load(el: HTMLInputElement): Promise<void> {
@@ -921,6 +1031,40 @@ document.addEventListener('submit', (e) => {
         whole('new-feet', 1, 1000, 5),
         value('new-ground'),
       ),
+    );
+  for (const [id, kind, unit] of [
+    ['town', 'town', 1],
+    ['land', 'continent', MILE],
+  ] as const) {
+    if (form !== `new-${id}`) continue;
+    const { size } = aboutOf(kind)!;
+    const name = value(`${id}-name`).trim() || `Unnamed ${id}`;
+    const scale = whole(id === 'town' ? 'town-feet' : 'land-miles', 1, 1000, 10) * unit;
+    const [w, h] = [whole(`${id}-w`, 1, 200, size[0]), whole(`${id}-h`, 1, 200, size[1])];
+    void create({ ...newMap(name, w, h, scale, value(`${id}-ground`)), kind });
+  }
+  if (form === 'random-town')
+    void create(
+      generateTown({
+        seed: value('rt-seed').trim() || newSeed(),
+        name: value('rt-name'),
+        size: value('rt-size') as TownOptions['size'],
+        water: value('rt-water') as TownOptions['water'],
+        walls: $<HTMLInputElement>('rt-walls').checked,
+      }),
+    );
+  if (form === 'random-land')
+    void create(
+      generateLand({
+        seed: value('rl-seed').trim() || newSeed(),
+        name: value('rl-name'),
+        width: whole('rl-w', 20, 200, 60),
+        height: whole('rl-h', 15, 200, 40),
+        miles: whole('rl-miles', 1, 1000, 12),
+        shape: value('rl-shape') as LandOptions['shape'],
+        climate: value('rl-climate') as LandOptions['climate'],
+        settled: value('rl-settled') as LandOptions['settled'],
+      }),
     );
   if (form === 'new-dungeon')
     void create(
@@ -1014,7 +1158,7 @@ document.addEventListener('keydown', (e) => {
     return s.update();
   }
   if (key === 'n' && s.fight) return nextTurn(s);
-  const tool = TOOLS.find((t) => t.key.toLowerCase() === key);
+  const tool = toolsFor(s.kind).find((t) => t.key.toLowerCase() === key);
   if (tool && (!s.players || tool.safe)) actions.tool!(tool.id, s);
 });
 document.addEventListener('keyup', (e) => {

@@ -2,6 +2,8 @@
 // image, the thumbnails and the printout all use these two functions, so they always look the same.
 import type { GameMap, MapToken } from '@dnd/core';
 import { drawFog } from './fog-draw.ts';
+import { kindOf, type MapKind } from './kinds.ts';
+import { crossed, drawLand, roofsOf, type Roof } from './land.ts';
 import { readSquare } from './model.ts';
 import { drawProp } from './props.ts';
 import { hash, noise } from './random.ts';
@@ -19,8 +21,15 @@ export interface Area {
 export interface Scene {
   map: GameMap;
   edges: Edges;
+  roofs: Roof[];
+  crossed: Set<number>;
 }
-export const sceneOf = (map: GameMap): Scene => ({ map, edges: edgesOf(map) });
+export const sceneOf = (map: GameMap): Scene => ({
+  map,
+  edges: edgesOf(map),
+  roofs: map.kind ? roofsOf(map) : [],
+  crossed: crossed(map),
+});
 
 /** From the lowest to the highest: later ones spill over the edges of earlier ones. "?" is unknown ground. */
 const ORDER = 'pit lava deep water ice wood stone cobble ? dirt mud sand snow grass rubble rock'.split(' ');
@@ -34,13 +43,49 @@ const spill = (along: number, line: number, across: boolean) =>
   0.05 + 0.2 * noise(along * 2.4 + line * 7.3, line * 3.1 + (across ? 0.5 : 40.5), 4096, 77);
 
 export function drawGround(ctx: Ctx, scene: Scene, a: Area, px: number, grid: boolean): void {
-  const { map, edges } = scene;
+  const { map } = scene;
   const { width, height } = map;
   // One square more on each side, so that spills and shadows from next door are there.
   const x0 = Math.max(0, a.x - 1);
   const y0 = Math.max(0, a.y - 1);
   const x1 = Math.min(width, a.x + a.w + 1);
   const y1 = Math.min(height, a.y + a.h + 1);
+  ctx.save();
+  ctx.translate(-a.x * px, -a.y * px);
+  ctx.beginPath();
+  ctx.rect(a.x * px, a.y * px, a.w * px, a.h * px);
+  ctx.clip();
+
+  if (map.kind) drawLand(ctx, scene, a, px, grid);
+  else drawFloor(ctx, scene, [x0, y0, x1, y1], px, grid);
+
+  ctx.scale(px, px);
+  for (let y = y0; y < y1; y++)
+    for (let x = x0; x < x1; x++) {
+      const s = readSquare(map.terrain[y * width + x] ?? '');
+      if (s.prop) drawProp(ctx, s.prop, s.turn, x, y, px);
+    }
+  const near = map.walls.filter(
+    (w) =>
+      Math.min(w.x1, w.x2) <= x1 &&
+      Math.max(w.x1, w.x2) >= x0 &&
+      Math.min(w.y1, w.y2) <= y1 &&
+      Math.max(w.y1, w.y2) >= y0,
+  );
+  // The wall of a town is thicker than that of a room.
+  drawWalls(ctx, near, px, map.kind ? 0.42 : THICK);
+  ctx.restore();
+}
+
+/** The ground of a battle map. It keeps to the squares. */
+function drawFloor(
+  ctx: Ctx,
+  { map, edges }: Scene,
+  [x0, y0, x1, y1]: [number, number, number, number],
+  px: number,
+  grid: boolean,
+): void {
+  const { width, height } = map;
   const ground = (x: number, y: number) => readSquare(map.terrain[y * width + x] ?? '').ground;
   /** The ground across a side, or null at a wall, a door or the end of the map. */
   const beyond = (x: number, y: number, dx: number, dy: number): string | null => {
@@ -49,12 +94,6 @@ export function drawGround(ctx: Ctx, scene: Scene, a: Area, px: number, grid: bo
     const wall = dy ? edges.above(x, dy > 0 ? y + 1 : y) : edges.left(dx > 0 ? x + 1 : x, y);
     return wall ? null : ground(nx, ny);
   };
-
-  ctx.save();
-  ctx.translate(-a.x * px, -a.y * px);
-  ctx.beginPath();
-  ctx.rect(a.x * px, a.y * px, a.w * px, a.h * px);
-  ctx.clip();
 
   const kinds = new Map<string, [number, number][]>();
   for (let y = y0; y < y1; y++)
@@ -214,27 +253,11 @@ export function drawGround(ctx: Ctx, scene: Scene, a: Area, px: number, grid: bo
     for (let x = x0; x <= x1; x++) ctx.fillRect(x * px - (thick >> 1), y0 * px, thick, (y1 - y0) * px);
     for (let y = y0; y <= y1; y++) ctx.fillRect(x0 * px, y * px - (thick >> 1), (x1 - x0) * px, thick);
   }
-
-  ctx.scale(px, px);
-  for (let y = y0; y < y1; y++)
-    for (let x = x0; x < x1; x++) {
-      const s = readSquare(map.terrain[y * width + x] ?? '');
-      if (s.prop) drawProp(ctx, s.prop, s.turn, x, y, px);
-    }
-  const near = map.walls.filter(
-    (w) =>
-      Math.min(w.x1, w.x2) <= x1 &&
-      Math.max(w.x1, w.x2) >= x0 &&
-      Math.min(w.y1, w.y2) <= y1 &&
-      Math.max(w.y1, w.y2) >= y0,
-  );
-  drawWalls(ctx, near, px);
-  ctx.restore();
 }
 
 const THICK = 0.2;
 const DARK = '#2b2320';
-function drawWalls(ctx: Ctx, walls: Wall[], px: number): void {
+function drawWalls(ctx: Ctx, walls: Wall[], px: number, thick: number): void {
   const plain = walls.filter((w) => !w.door);
   const line = (colour: string, width: number) => {
     ctx.lineCap = 'square';
@@ -257,17 +280,17 @@ function drawWalls(ctx: Ctx, walls: Wall[], px: number): void {
     ctx.shadowBlur = px * blur;
     ctx.shadowOffsetX = px * x;
     ctx.shadowOffsetY = px * y;
-    line(DARK, THICK + 0.05);
+    line(DARK, thick + 0.05);
   }
   ctx.restore();
 
   for (const w of walls) if (w.door) drawDoor(ctx, w, px);
 
   ctx.save();
-  line(DARK, THICK + 0.05);
-  line('#b3a793', THICK - 0.03);
+  line(DARK, thick + 0.05);
+  line('#b3a793', thick - 0.03);
   // Blocks. Their size and shade depend only on where they are, so a hidden door leaves no trace.
-  const half = (THICK - 0.03) / 2;
+  const half = (thick - 0.03) / 2;
   for (const w of plain) {
     if (w.x1 !== w.x2 && w.y1 !== w.y2) continue;
     const across = w.y1 === w.y2;
@@ -437,11 +460,11 @@ export function drawToken(ctx: Ctx, t: MapToken, px: number, chosen = false): vo
     none: ['#ffffff', '#b9b2a5'],
     character: ['#fff3c4', '#b8892a'],
     monster: ['#e8e4ea', '#7d7783'],
-  }[t.ref?.type ?? 'none'] as [string, string];
+  }[t.party ? 'character' : (t.ref?.type ?? 'none')] as [string, string];
   rim.addColorStop(0, light);
   rim.addColorStop(1, dark);
   disc(0.88, rim);
-  disc(0.72, tokenColour(t.ref));
+  disc(0.72, t.party ? '#1f6b52' : tokenColour(t.ref));
   const shine = ctx.createRadialGradient(x - r * 0.3, y - r * 0.4, 0, x, y, r * 0.75);
   shine.addColorStop(0, 'rgba(255,255,255,.3)');
   shine.addColorStop(1, 'rgba(0,0,0,.25)');
@@ -483,13 +506,17 @@ function drawName(ctx: Ctx, t: MapToken, px: number, small: number): void {
 }
 
 type Label = GameMap['labels'][number];
+const LABEL = { battle: 0.42, town: 0.72, continent: 0.6 };
 /** The size and lines of a label in pixels. */
-export function labelBox(ctx: Ctx, l: Label, px: number, small: number) {
-  const size = Math.max(small, px * 0.42);
-  ctx.font = `700 ${size}px ${FONT}`;
+export function labelBox(ctx: Ctx, l: Label, px: number, small: number, kind: MapKind = 'battle') {
+  const big = l.big ? 1.45 : 1;
+  const size = Math.max(small, px * LABEL[kind]) * big;
+  ctx.font = `${l.big ? 'italic ' : ''}700 ${size}px ${FONT}`;
+  ctx.letterSpacing = `${l.big ? size * 0.1 : 0}px`;
   const max = Math.max(px * 7, size * 12);
   const lines: string[] = [];
-  for (const word of l.text.split(/\s+/)) {
+  // A label that opens another map has an arrow. Players never get that.
+  for (const word of `${l.text}${l.to ? ' ↗' : ''}`.split(/\s+/)) {
     const longer = lines.length ? `${lines.at(-1)} ${word}` : word;
     if (lines.length && ctx.measureText(longer).width <= max) lines[lines.length - 1] = longer;
     else lines.push(word);
@@ -498,10 +525,38 @@ export function labelBox(ctx: Ctx, l: Label, px: number, small: number) {
   const h = lines.length * size * 1.1 + size * 0.3;
   return { size, lines, w, h };
 }
-export function drawLabel(ctx: Ctx, l: Label, px: number, small: number, chosen = false): void {
+export function drawLabel(
+  ctx: Ctx,
+  l: Label,
+  px: number,
+  small: number,
+  chosen = false,
+  kind: MapKind = 'battle',
+): void {
   ctx.save();
-  const { size, lines, w, h } = labelBox(ctx, l, px, small);
+  const { size, lines, w, h } = labelBox(ctx, l, px, small, kind);
   const [x, y] = [l.x * px, l.y * px];
+  const write = (draw: (s: string, x: number, y: number) => void) =>
+    lines.forEach((s, i) => draw(s, x, y + (i - (lines.length - 1) / 2) * size * 1.1 + size * 0.06));
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  if ((kind === 'continent' || l.big) && !l.secret) {
+    // Lettering straight on the map, as on a drawn one.
+    if (chosen) {
+      ctx.beginPath();
+      ctx.roundRect(x - w / 2, y - h / 2, w, h, size * 0.3);
+      ctx.lineWidth = Math.max(3, size * 0.16);
+      ctx.strokeStyle = '#f2c230';
+      ctx.stroke();
+    }
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = size * 0.3;
+    ctx.strokeStyle = l.big ? 'rgba(250,243,224,.6)' : 'rgba(250,243,224,.88)';
+    write((...a) => ctx.strokeText(...a));
+    ctx.fillStyle = l.big ? '#4a2f18' : '#22150a';
+    write((...a) => ctx.fillText(...a));
+    return ctx.restore();
+  }
   ctx.beginPath();
   ctx.roundRect(x - w / 2, y - h / 2, w, h, size * 0.3);
   ctx.fillStyle = l.secret ? 'rgba(58,35,80,.93)' : 'rgba(250,243,224,.9)';
@@ -517,9 +572,7 @@ export function drawLabel(ctx: Ctx, l: Label, px: number, small: number, chosen 
     ctx.stroke();
   }
   ctx.fillStyle = l.secret ? '#fff' : '#2a1b0c';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  lines.forEach((s, i) => ctx.fillText(s, x, y + (i - (lines.length - 1) / 2) * size * 1.1 + size * 0.06));
+  write((...a) => ctx.fillText(...a));
   ctx.restore();
 }
 
@@ -532,7 +585,7 @@ export function drawTop(ctx: Ctx, map: GameMap, px: number, small: number, chose
   const tokens = [...map.tokens].sort((a, b) => b.size - a.size);
   for (const t of tokens) drawToken(ctx, t, px, t.id === chosen.token);
   for (const t of tokens) drawName(ctx, t, px, small);
-  map.labels.forEach((l, i) => drawLabel(ctx, l, px, small, i === chosen.label));
+  map.labels.forEach((l, i) => drawLabel(ctx, l, px, small, i === chosen.label, kindOf(map)));
 }
 
 /** Draw part of a map on a new canvas, with its fog when that gets a colour. Works in pieces, so that the page stays responsive on large maps. */

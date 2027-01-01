@@ -8,11 +8,13 @@ import { GRID_RULE, shapeName } from './areas.ts';
 import { ABILITY, signed, speedText, type Creature } from './creature.ts';
 import { initials, tokenColour } from './draw.ts';
 import { areaDamage, fightCard, fightTab, startFight, type Hit } from './fight-panel.ts';
+import { aboutOf, farText, kindOf, lengthText, MILE, ROOFS, sizeLine, type MapKind } from './kinds.ts';
+import { PATHS } from './paths.ts';
 import { lost, PROPS, propOf, readSquare, TERRAIN, terrainName } from './model.ts';
 import { layout, MARGIN, PAPER, type Paper, type Turn } from './paging.ts';
 import { MOST_SHEETS, SIZES, tooLarge } from './share.ts';
 import type { Studio } from './studio.ts';
-import { icon, TOOLS, toolOf } from './tools.ts';
+import { helpOf, icon, toolOf, toolsFor } from './tools.ts';
 
 export type Tab = 'draw' | 'people' | 'encounter' | 'map' | 'export';
 /** Settings of the panel itself. */
@@ -27,6 +29,8 @@ export interface Panel {
   exportPlayers: boolean;
   paper: Paper;
   turn: Turn;
+  /** Towns and continents are printed on one sheet, unless this is off. */
+  fit: boolean;
   busy: string;
   loading: boolean;
   /** The fight has a form for damage, shared by one creature and an area. */
@@ -49,12 +53,22 @@ export const check = (id: string, text: string, on: boolean, extra = '') =>
 export function toolbar(s: Studio): string {
   const undo = icon('<path d="M9 7H15a5 5 0 010 10H8M9 3L5 7l4 4"/>');
   const redo = icon('<path d="M15 7H9a5 5 0 000 10h7M15 3l4 4-4 4"/>');
-  return `<div class="pair"><button type="button" id="undo" data-a="undo" ${s.history.canUndo && !s.players ? '' : 'disabled'} title="Undo (Ctrl+Z)">${undo}<span>Undo</span></button><button type="button" id="redo" data-a="redo" ${s.history.canRedo && !s.players ? '' : 'disabled'} title="Redo (Ctrl+Shift+Z)">${redo}<span>Redo</span></button></div>${TOOLS.map(
-    (t) =>
-      `<button type="button" id="tool-${t.id}" data-a="tool" data-v="${t.id}" aria-pressed="${s.tool === t.id}" aria-keyshortcuts="${t.key}" ${s.players && !t.safe ? 'disabled' : ''}>${icon(t.icon)}<span>${t.name}</span><kbd>${t.key}</kbd></button>`,
-  ).join('')}`;
+  return `<div class="pair"><button type="button" id="undo" data-a="undo" ${s.history.canUndo && !s.players ? '' : 'disabled'} title="Undo (Ctrl+Z)">${undo}<span>Undo</span></button><button type="button" id="redo" data-a="redo" ${s.history.canRedo && !s.players ? '' : 'disabled'} title="Redo (Ctrl+Shift+Z)">${redo}<span>Redo</span></button></div>${toolsFor(
+    s.kind,
+  )
+    .map(
+      (t) =>
+        `<button type="button" id="tool-${t.id}" data-a="tool" data-v="${t.id}" aria-pressed="${s.tool === t.id}" aria-keyshortcuts="${t.key}" ${s.players && !t.safe ? 'disabled' : ''}>${icon(t.icon)}<span>${t.name}</span><kbd>${t.key}</kbd></button>`,
+    )
+    .join('')}`;
 }
+/** The maps with a label that opens this one. */
+const above = (s: Studio) =>
+  s.maps.filter((m) => m.id !== s.map.id && m.labels.some((l) => l.to === s.map.id)).slice(0, 2);
 export const views = (s: Studio, open: boolean, live: boolean): string =>
+  above(s)
+    .map((m) => button('goto', m.id, `‹ ${esc(m.name)}`, null, 'class="up"'))
+    .join('') +
   button('view', 'dm', 'DM view', !s.players) +
   button('view', 'players', 'Players’ view', s.players) +
   `<button type="button" id="party-open" data-a="party-box" aria-expanded="${open}" class="${live ? 'live' : ''}">${live ? 'On screen' : 'Party screen'}</button>`;
@@ -165,8 +179,10 @@ function tokenCard(s: Studio, p: Panel): string {
     (t.ref?.type === 'monster' && !t.hidden && s.inView(t) === false
       ? '<p class="dim small" id="unseen">No character sees it now, so it is not on the party screen.</p>'
       : '') +
-    (s.map.fog?.dark || t.light ? lightOf('token-light', 'Light it carries', t) : '');
+    (!s.map.kind && (s.map.fog?.dark || t.light) ? lightOf('token-light', 'Light it carries', t) : '');
   const size = `<label class="narrow">Squares wide<input id="token-size" data-i="token-size" type="number" min="0.5" max="10" step="0.5" value="${t.size}"></label>`;
+  if (s.map.kind)
+    return `${head}${missing}${c ? numbers(c) : ''}${links}${edit}${hide}<p class="dim small">For a fight, open a battle map: there this token shows its speed, reach and abilities.</p><div class="row end2">${size}${button('remove', '', 'Take off the map')}</div>`;
   let play = '';
   if (c) {
     const modes = (['walk', 'fly'] as const).filter((m) => c.speeds[m]);
@@ -197,6 +213,21 @@ const DOORS = [
   ['locked', 'Locked'],
   ['secret', 'Secret'],
 ] as const;
+/** The map that a label opens, and ways to make one. */
+function opens(s: Studio, l: GameMap['labels'][number]): string {
+  const others = s.maps
+    .filter((m) => m.id !== s.map.id)
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  const to = others.find((m) => m.id === l.to);
+  const make =
+    s.kind === 'continent'
+      ? button('make-map', 'town', 'Make a town') + button('make-map', 'dungeon', 'Make a dungeon')
+      : s.kind === 'town'
+        ? button('make-map', 'building', 'Make the inside') + button('make-map', 'dungeon', 'Make a dungeon')
+        : '';
+  if (!make && !others.length) return '';
+  return `<h4>Opens another map</h4>${to ? `<div class="chips">${button('goto', to.id, `Open ${esc(to.name)}`, null, 'class="pri"')}</div>` : ''}${others.length ? `<label>Map<select id="label-to" data-i="label-to">${option('', 'None', !to)}${others.map((m) => option(m.id, m.name, m === to)).join('')}</select></label>` : ''}${to ? '' : `<div class="chips">${make}</div>`}<p class="dim small">Players never see that there is another map.</p>`;
+}
 export function picked(s: Studio, panel: Panel): string {
   const p = s.picked;
   if (!p || s.players) return '';
@@ -205,13 +236,17 @@ export function picked(s: Studio, panel: Panel): string {
   else if (p.kind === 'label') {
     const l = s.map.labels[p.at];
     if (l)
-      body = `<h3>Label</h3><label>Text<input id="label-text" data-i="label-text" maxlength="300" value="${esc(l.text)}"></label>${check('label-secret', 'Only the DM sees it', !!l.secret, 'data-i="label-secret"')}<div class="row end2">${button('remove', '', 'Delete label')}</div>`;
+      body = `<h3>Label</h3><label>Text<input id="label-text" data-i="label-text" maxlength="300" value="${esc(l.text)}"></label>${check('label-secret', 'Only the DM sees it', !!l.secret, 'data-i="label-secret"')}${s.map.kind ? check('label-big', 'Large, for the name of a region', !!l.big, 'data-i="label-big"') : ''}${opens(s, l)}<div class="row end2">${button('remove', '', 'Delete label')}</div>`;
+  } else if (p.kind === 'path') {
+    const x = s.map.paths?.[p.at];
+    if (x)
+      body = `<h3>${PATHS.find((k) => k.key === x.kind)!.name}</h3><p id="path-far"><b>${s.pathText(x)}</b></p><div class="chips">${PATHS.map((k) => button('path-now', k.key, k.name, x.kind === k.key)).join('')}</div><div class="row end2">${button('remove', '', 'Delete')}</div>`;
   } else if (p.kind === 'door') {
     const d = s.map.walls.find(
       (w) => w.door && w.x1 === p.line.x1 && w.y1 === p.line.y1 && w.x2 === p.line.x2 && w.y2 === p.line.y2,
     );
     if (d)
-      body = `<h3>Door</h3><div class="chips">${DOORS.map(([k, n]) => button('door-now', k, n, d.door === k)).join('')}</div><div class="row end2">${button('remove', '', 'Turn into wall')}</div>`;
+      body = `<h3>${s.kind === 'town' ? 'Gate' : 'Door'}</h3><div class="chips">${DOORS.map(([k, n]) => button('door-now', k, n, d.door === k)).join('')}</div><div class="row end2">${button('remove', '', 'Turn into wall')}</div>`;
   } else if (p.kind === 'object') {
     const o = readSquare(s.map.terrain[p.at] ?? '');
     const kind = propOf(o.prop);
@@ -227,26 +262,33 @@ export function picked(s: Studio, panel: Panel): string {
 
 function draw(s: Studio, p: Panel): string {
   const { tool } = s;
-  const grounds = `<div class="swatches">${TERRAIN.map(
-    (g) =>
-      `<h4>${g.group}</h4><div class="sw">${g.list
-        .map((t) =>
-          button(
-            'ground',
-            t.key,
-            `<canvas data-ground="${t.key}" width="88" height="56"></canvas><span>${t.name}</span>`,
-            s.ground === t.key,
-            t.note ? `title="${t.name}, ${t.note}"` : '',
-          ),
-        )
-        .join('')}</div>`,
-  ).join(
-    '',
-  )}<div class="sw">${button('ground', '', `<canvas data-ground="" width="88" height="56"></canvas><span>Blank paper</span>`, s.ground === '')}</div></div>`;
-  const title = `<h3>${toolOf(tool).name}</h3><p class="dim">${toolOf(tool).help}</p>`;
+  const about = aboutOf(s.kind);
+  const grounds = `<div class="swatches">${(about?.grounds ?? TERRAIN)
+    .map(
+      (g) =>
+        `<h4>${g.group}</h4><div class="sw">${g.list
+          .map((t) =>
+            button(
+              'ground',
+              t.key,
+              `<canvas data-ground="${t.key}" width="88" height="56"></canvas><span>${t.name}</span>`,
+              s.ground === t.key,
+              t.note ? `title="${t.name}, ${t.note}"` : '',
+            ),
+          )
+          .join('')}</div>`,
+    )
+    .join(
+      '',
+    )}<div class="sw">${button('ground', '', `<canvas data-ground="" width="88" height="56"></canvas><span>Blank paper</span>`, s.ground === '')}</div></div>`;
+  const size = `<label>Brush, ${s.size} ${s.size === 1 ? 'square' : 'squares'} wide<input type="range" id="brush-size" data-i="brush-size" min="1" max="9" value="${s.size}"></label>`;
+  const name = s.kind === 'town' && tool === 'door' ? 'Gate' : toolOf(tool).name;
+  const title = `<h3>${name}</h3><p class="dim">${helpOf(toolOf(tool), s.kind)}</p>`;
   switch (tool) {
     case 'brush':
-      return `${title}<label>Brush, ${s.size} ${s.size === 1 ? 'square' : 'squares'} wide<input type="range" id="brush-size" data-i="brush-size" min="1" max="9" value="${s.size}"></label>${grounds}`;
+      return title + size + grounds;
+    case 'path':
+      return `${title}<div class="chips">${PATHS.map((k) => button('path', k.key, k.name, s.path === k.key)).join('')}</div><p class="dim">${PATHS.find((k) => k.key === s.path)!.help}</p>`;
     case 'box':
     case 'fill':
     case 'room':
@@ -254,14 +296,16 @@ function draw(s: Studio, p: Panel): string {
     case 'door':
       return `${title}<div class="chips">${DOORS.map(([k, n]) => button('door', k, n, s.door === k)).join('')}</div><p class="dim">Players see a secret door as plain wall, and a locked door as a closed one.</p>`;
     case 'object':
-      return `${title}<div class="sw objects">${PROPS.map((p) =>
-        button(
-          'object',
-          p.key,
-          `<canvas data-object="${p.key}" width="80" height="80"></canvas><span>${p.name}</span>`,
-          s.object === p.key,
-        ),
-      ).join('')}</div>${propOf(s.object)?.turns ? button('turn', '', 'Turn it <kbd>X</kbd>') : ''}`;
+      return `${title}<div class="sw objects">${(about?.props ?? PROPS)
+        .map((p) =>
+          button(
+            'object',
+            p.key,
+            `<canvas data-object="${p.key}" width="80" height="80"></canvas><span>${p.name}</span>`,
+            s.object === p.key,
+          ),
+        )
+        .join('')}</div>${propOf(s.object)?.turns ? button('turn', '', 'Turn it <kbd>X</kbd>') : ''}`;
     case 'area':
       return `${title}<div class="chips">${(
         [
@@ -276,7 +320,7 @@ function draw(s: Studio, p: Panel): string {
           '',
         )}</div>${s.area ? `<div class="caught" id="caught"><p><b>${esc(s.area.text)}</b></p><p>In it: ${esc(s.area.hit.map((t) => t.label || 'a token').join(', ')) || 'nobody'}</p></div>${s.players ? '' : areaDamage(s, p.hit)}` : ''}<p class="dim small">${GRID_RULE}</p>`;
     case 'fog':
-      return title + fogPanel(s);
+      return title + (s.map.kind && s.map.fog ? size : '') + fogPanel(s);
     case 'token':
       return `${title}${button('tab', 'people', 'Choose who')}`;
     default:
@@ -318,15 +362,18 @@ function darkPart(s: Studio): string {
 function fogPanel(s: Studio): string {
   const { fog } = s.map;
   if (!fog)
-    return `<p>With fog of war, the party sees only what it has discovered. You keep seeing the whole map, with the covered part shaded.</p>${darkPart(s)}${button('fog', 'on', 'Turn the fog on', null, 'class="pri"')}<p class="dim small">Everything is covered at first, except what the characters on the map see.</p>`;
-  return `<div class="chips">${button('fog-do', 'uncover', 'Uncover', !s.covering)}${button('fog-do', 'cover', 'Cover', s.covering)}</div><label>Characters uncover, as they move<select id="fog-sight" data-i="fog-sight">${option('line', 'All they have in line of sight', fog.sight === 'line')}${[
-    ...new Set([30, 60, 120, ...(typeof fog.sight === 'number' ? [fog.sight] : [])]),
+    return `<p>With fog of war, the party sees only what it has discovered. You keep seeing the whole map, with the covered part shaded.</p>${s.map.kind ? '' : darkPart(s)}${button('fog', 'on', 'Turn the fog on', null, 'class="pri"')}<p class="dim small">Everything is covered at first, except what the characters on the map see.</p>`;
+  return `<div class="chips">${button('fog-do', 'uncover', 'Uncover', !s.covering)}${button('fog-do', 'cover', 'Cover', s.covering)}</div><label>Characters uncover, as they move<select id="fog-sight" data-i="fog-sight">${s.kind === 'continent' ? '' : option('line', 'All they have in line of sight', fog.sight === 'line')}${[
+    ...new Set([
+      ...(s.kind === 'continent' ? [1, 2, 4, 6].map((n) => n * s.map.feetPerSquare) : [30, 60, 120]),
+      ...(typeof fog.sight === 'number' ? [fog.sight] : []),
+    ]),
   ]
     .sort((a, b) => a - b)
-    .map((n) => option(String(n), `What is within ${n} ft.`, fog.sight === n))
+    .map((n) => option(String(n), `What is within ${lengthText(n)}`, fog.sight === n))
     .join(
       '',
-    )}${option('hand', 'Nothing: I do it by hand', fog.sight === 'hand')}</select></label><p class="dim small">Walls, shut doors and solid rock block their sight. Undo takes back a move together with what it uncovered.</p>${fog.sight === 'line' ? darkPart(s) : ''}${fog.sight === 'hand' ? '' : '<p class="dim small">Places they have left are shaded, and the party screen leaves out monsters that none of them sees now.</p>'}<div class="chips">${button('fog', 'all', 'Uncover everything')}${button('fog', 'on', 'Cover everything')}${button('fog', 'off', 'Turn the fog off')}</div><p class="dim small">“Cover everything” leaves what the characters see now.</p>`;
+    )}${option('hand', 'Nothing: I do it by hand', fog.sight === 'hand')}</select></label><p class="dim small">${s.kind === 'continent' ? '' : s.kind === 'town' ? 'Walls, shut gates and buildings block their sight. ' : 'Walls, shut doors and solid rock block their sight. '}Undo takes back a move together with what it uncovered.</p>${fog.sight === 'line' && !s.map.kind ? darkPart(s) : ''}${fog.sight === 'hand' ? '' : '<p class="dim small">Places they have left are shaded, and the party screen leaves out monsters that none of them sees now.</p>'}<div class="chips">${button('fog', 'all', 'Uncover everything')}${button('fog', 'on', 'Cover everything')}${button('fog', 'off', 'Turn the fog off')}</div><p class="dim small">“Cover everything” leaves what the characters see now.</p>`;
 }
 
 function people(s: Studio, p: Panel): string {
@@ -344,7 +391,10 @@ function people(s: Studio, p: Panel): string {
     return words.every((w) => text.includes(w));
   });
   const held = s.hand;
-  return `<h3>Characters</h3>${
+  const whole = s.map.kind
+    ? `<h3>The party</h3><p class="dim">One token for everyone, to follow the journey.</p><div class="chips">${button('whole-party', '', s.map.tokens.some((t) => t.party) ? 'Move the party' : 'Place the party', held?.type === 'party')}</div>`
+    : '';
+  return `${whole}<h3>Characters</h3>${
     rows.length
       ? `<p class="dim">Press Place and then a square, or drag a row onto the map.</p><ul class="people">${rows.join('')}</ul>${waiting ? button('party', '', waiting === s.characters.length ? 'Place everyone' : `Place the other ${waiting}`, null, 'class="pri"') : '<p class="dim">Everyone is on the map.</p>'}`
       : '<p>You have no saved characters yet.</p>'
@@ -392,7 +442,15 @@ function mapTab(s: Studio, p: Panel): string {
   const size = p.size ?? { w: map.width, h: map.height, from: 'end' as const };
   const cut = p.size && lost(map, size.w, size.h, ...shift(map, size));
   return `<h3>Size</h3><div class="row"><label>Squares across<input type="number" id="size-w" data-i="size" min="1" max="200" value="${size.w}"></label><label>Squares down<input type="number" id="size-h" data-i="size" min="1" max="200" value="${size.h}"></label></div><label>Add or take away<select id="size-from" data-i="size">${option('end', 'at the right and bottom', size.from === 'end')}${option('start', 'at the left and top', size.from === 'start')}${option('middle', 'evenly on all sides', size.from === 'middle')}</select></label>${cut?.length ? `<p class="warn" id="cut">This cuts off ${esc(cut.join(', '))}. Undo brings it back.</p>` : ''}${button('resize', '', cut?.length ? 'Cut it off' : 'Change the size', null, p.size && (size.w !== map.width || size.h !== map.height) ? '' : 'disabled')}
-<label>Feet for each square<input type="number" id="feet" data-i="feet" min="1" max="1000" value="${map.feetPerSquare}"></label><p class="dim">The map is ${map.width * map.feetPerSquare} × ${map.height * map.feetPerSquare} ft.</p>
+${
+  s.kind === 'continent'
+    ? `<label>Miles for each square<input type="number" id="miles" data-i="miles" min="1" max="1000" value="${Math.round(map.feetPerSquare / MILE)}"></label><p class="dim" id="across">The map is ${lengthText(map.width * map.feetPerSquare)} across: ${farText(
+        map.width * map.feetPerSquare,
+      )
+        .split(', ')
+        .pop()}.</p>`
+    : `<label>Feet for each square<input type="number" id="feet" data-i="feet" min="1" max="1000" value="${map.feetPerSquare}"></label><p class="dim">The map is ${map.width * map.feetPerSquare} × ${map.height * map.feetPerSquare} ft.</p>`
+}
 ${check('grid', 'Show the grid', s.grid, 'data-i="grid"')}
 <h3>This map</h3><div class="chips">${button('duplicate', '', 'Duplicate')}${button('file', '', 'Save as a file')}${button('delete', '', p.sure ? 'Really delete?' : 'Delete')}</div>`;
 }
@@ -408,21 +466,22 @@ export function shift(map: GameMap, size: NonNullable<Panel['size']>): [number, 
 
 function exportTab(s: Studio, p: Panel): string {
   const { map } = s;
-  const l = layout(map.width, map.height, p.paper, p.turn);
+  const fit = !!map.kind && p.fit;
+  const l = layout(map.width, map.height, p.paper, p.turn, fit);
   const n = l.sheets.length;
   const first = l.sheets[0]!;
   const wait = p.busy ? 'disabled' : '';
   return `<h3>What to show</h3><div class="chips">${button('export-view', 'dm', 'Everything, for the DM', !p.exportPlayers)}${button('export-view', 'players', 'The players’ view', p.exportPlayers)}</div>${check('monsters', 'Show monsters and markers to players', s.showMonsters, 'data-i="monsters"')}${check('grid', 'Show the grid', s.grid, 'data-i="grid"')}
 <h3>Picture</h3><label>Pixels for each square<select id="png-size" data-i="png-size">${SIZES.map((x) => `<option value="${x}"${x === p.png ? ' selected' : ''}${tooLarge(map, x) ? ' disabled' : ''}>${x} (${map.width * x} × ${map.height * x})</option>`).join('')}</select></label>${button('png', '', 'Save PNG', null, `class="pri" ${wait}`)}
-<h3>Print to scale</h3><p>1 inch for each square.</p><div class="row"><label>Paper<select id="paper" data-i="paper">${Object.entries(
+${map.kind ? `<h3>Print</h3><label>Size<select id="fit" data-i="fit">${option('one', 'The whole map on one sheet', p.fit)}${option('inch', '1 inch for each square', !p.fit)}</select></label>` : '<h3>Print to scale</h3><p>1 inch for each square.</p>'}<div class="row"><label>Paper<select id="paper" data-i="paper">${Object.entries(
     PAPER,
   )
     .map(([k, x]) => option(k, x.name, k === p.paper))
     .join(
       '',
     )}</select></label><label>Turned<select id="turn" data-i="turn">${option('auto', 'whichever needs less paper', p.turn === 'auto')}${option('portrait', 'upright', p.turn === 'portrait')}${option('landscape', 'sideways', p.turn === 'landscape')}</select></label></div>
-<p id="sheets"><b>${n} ${n === 1 ? 'sheet' : 'sheets'}</b>${n > 1 ? `, ${l.cols} across and ${l.rows} down` : ''}, up to ${first.w} × ${first.h} squares on each.</p><canvas id="sheet-view" width="600" height="10" role="img" aria-label="How the sheets cover the map"></canvas>
-${n > MOST_SHEETS ? `<p class="warn">That is more than ${MOST_SHEETS} sheets. Choose larger paper, or make a smaller copy of the map.</p>` : ''}${button('print', '', inArtifact ? 'Save a page to print' : 'Print', null, `class="pri" ${wait || (n > MOST_SHEETS ? 'disabled' : '')}`)}<p class="dim">${inArtifact ? 'Open the saved file in your browser, and it prints. ' : ''}In the print window choose “Actual size” or 100%, not “Fit to page”. Cut along the edge of the squares: ${MARGIN} in. is left free around them.</p><p role="status" id="busy">${esc(p.busy)}</p>`;
+<p id="sheets"${fit ? ' hidden' : ''}><b>${n} ${n === 1 ? 'sheet' : 'sheets'}</b>${n > 1 ? `, ${l.cols} across and ${l.rows} down` : ''}, up to ${first.w} × ${first.h} squares on each.</p><canvas id="sheet-view" width="600" height="10" role="img" aria-label="How the sheets cover the map"></canvas>
+${n > MOST_SHEETS ? `<p class="warn">That is more than ${MOST_SHEETS} sheets. Choose larger paper, or make a smaller copy of the map.</p>` : ''}${button('print', '', inArtifact ? 'Save a page to print' : 'Print', null, `class="pri" ${wait || (n > MOST_SHEETS ? 'disabled' : '')}`)}<p class="dim">${inArtifact ? 'Open the saved file in your browser, and it prints. ' : ''}${fit ? '' : `In the print window choose “Actual size” or 100%, not “Fit to page”. Cut along the edge of the squares: ${MARGIN} in. is left free around them.`}</p><p role="status" id="busy">${esc(p.busy)}</p>`;
 }
 
 const TABS: [Tab, string][] = [
@@ -436,10 +495,14 @@ export function side(s: Studio, p: Panel): string {
   if (s.players)
     return `<div id="panel"><h3>Players’ view</h3><p>Secret doors look like wall and secret labels are hidden. Rooms that can only be reached through a secret door are left out, going by where the characters stand, and so is everything under the fog of war. When players find a door, change it to an ordinary one. Nothing can be changed here, so this view is safe to share.</p>${check('monsters', 'Show monsters and markers to players', s.showMonsters, 'data-i="monsters"')}${check('grid', 'Show the grid', s.grid, 'data-i="grid"')}<div class="chips">${button('png', '', 'Save PNG', null, p.busy ? 'disabled' : '')}</div><p role="status" id="busy">${esc(p.busy)}</p>${s.tool === 'area' ? draw(s, p) : ''}</div>`;
   const body = { draw, people, encounter: encounterTab, map: mapTab, export: exportTab }[p.tab](s, p);
-  return `${picked(s, p)}<div role="tablist" id="tabs" aria-label="Settings">${TABS.map(([k, name]) => {
-    const n = k === 'encounter' && s.fight ? 'Fight' : name;
-    return `<button type="button" role="tab" id="tab-${k}" data-a="tab" data-v="${k}" aria-selected="${k === p.tab}" aria-controls="panel" tabindex="${k === p.tab ? 0 : -1}">${n}</button>`;
-  }).join('')}</div><div id="panel" role="tabpanel" aria-labelledby="tab-${p.tab}">${body}</div>`;
+  return `${picked(s, p)}<div role="tablist" id="tabs" aria-label="Settings">${TABS.filter(
+    ([k]) => k !== 'encounter' || !s.map.kind,
+  )
+    .map(([k, name]) => {
+      const n = k === 'encounter' && s.fight ? 'Fight' : name;
+      return `<button type="button" role="tab" id="tab-${k}" data-a="tab" data-v="${k}" aria-selected="${k === p.tab}" aria-controls="panel" tabindex="${k === p.tab ? 0 : -1}">${n}</button>`;
+    })
+    .join('')}</div><div id="panel" role="tabpanel" aria-labelledby="tab-${p.tab}">${body}</div>`;
 }
 
 // ---- the first page ----------------------------------------------------------------------------------------
@@ -450,18 +513,105 @@ export const GROUNDS = (now: string, blank: string): string =>
     .filter((t) => !['pit', 'lava', 'deep'].includes(t.key))
     .map((t) => option(t.key, terrainName(t.key), now === t.key))
     .join('');
-export function start(maps: GameMap[], seed: string): string {
+const KINDS: [MapKind, string, string][] = [
+  ['battle', 'Battle map', 'Rooms, caves and clearings for a fight, with a square for each step.'],
+  ...(['town', 'continent'] as const).map((k): [MapKind, string, string] => {
+    const a = aboutOf(k)!;
+    return [k, a.name, a.text];
+  }),
+];
+/** The boxes to choose what kind of map to make. */
+export const kindChoice = (now: MapKind): string =>
+  KINDS.map(([k, name, text]) => button('kind', k, `<b>${name}</b><small>${text}</small>`, k === now)).join(
+    '',
+  );
+export function start(maps: GameMap[], seed: string, now: MapKind = 'battle'): string {
   const cards = maps
     .map(
       (m) =>
-        `<a class="card" href="?id=${esc(encodeURIComponent(m.id))}" data-a="open" data-v="${esc(m.id)}"><canvas data-thumb="${esc(m.id)}" width="320" height="200"></canvas><b>${esc(m.name)}</b><small>${m.width} × ${m.height} squares</small></a>`,
+        `<a class="card" href="?id=${esc(encodeURIComponent(m.id))}" data-a="open" data-v="${esc(m.id)}"><canvas data-thumb="${esc(m.id)}" width="320" height="200"></canvas><b>${esc(m.name)}</b><small>${sizeLine(m)}</small></a>`,
     )
     .join('');
-  const size = (id: string, name: string, value: number, min = 1) =>
-    `<label>${name}<input type="number" id="${id}" name="${id}" min="${min}" max="200" value="${value}" required></label>`;
-  return `<h1>Maps</h1><p>Draw battle maps, put your characters and monsters on them, and print them at 1 inch for each square.</p>
+  const size = (id: string, name: string, value: number, min = 1, max = 200) =>
+    `<label>${name}<input type="number" id="${id}" name="${id}" min="${min}" max="${max}" value="${value}" required></label>`;
+  const name = (id: string, hint: string) =>
+    `<label>Name<input name="name" id="${id}" maxlength="120" placeholder="${hint}"></label>`;
+  const choose = (id: string, title: string, list: [string, string][], on: string) =>
+    `<label>${title}<select id="${id}">${list.map(([k, n]) => option(k, n, k === on)).join('')}</select></label>`;
+  const seeds = (id: string, what: string) =>
+    `<div class="row"><label>Seed<input id="${id}" maxlength="60" value="${esc(seed)}"></label><button type="button" data-a="seed" data-v="${id}">Another</button></div><p class="dim">The same seed and settings give the same ${what}.</p>`;
+  const part = (k: MapKind, body: string) =>
+    `<div class="two" data-kind="${k}"${k === now ? '' : ' hidden'}>${body}</div>`;
+  const town = aboutOf('town')!;
+  const land = aboutOf('continent')!;
+  const covers = (k: 'town' | 'continent', on: string) =>
+    aboutOf(k)!
+      .grounds.flatMap((g) => g.list)
+      .filter((t) => !ROOFS.includes(t))
+      .map((t) => option(t.key, t.name, t.key === on))
+      .join('') + option('', 'Blank paper', false);
+  return `<h1>Maps</h1><p>Draw battle maps, towns and whole continents, put your characters and monsters on them, and show them to the party or print them.</p>
 ${maps.length ? `<h2>Your maps</h2><div class="maps">${cards}</div>` : ''}
-<div class="two"><form id="new-map" class="grp"><h3>New map</h3><label>Name<input name="name" id="new-name" maxlength="120" placeholder="Unnamed map"></label><div class="row">${size('new-w', 'Squares across', 30)}${size('new-h', 'Squares down', 20)}<label>Feet for each square<input type="number" name="feet" id="new-feet" min="1" max="1000" value="5" required></label></div><label>Covered with<select name="ground" id="new-ground">${GROUNDS('', 'Blank paper')}</select></label><button class="pri">Make the map</button></form>
-<form id="new-dungeon" class="grp"><h3>Random dungeon</h3><p>Rooms, corridors and doors to start from. Every room can be reached.</p><div class="row">${size('dun-w', 'Squares across', 40, 15)}${size('dun-h', 'Squares down', 30, 15)}<label>Rooms<select id="dun-rooms">${option('few', 'Few', false)}${option('some', 'Some', true)}${option('many', 'Many', false)}</select></label></div><div class="row"><label>Floor<select id="dun-floor">${['stone', 'cobble', 'wood', 'dirt', 'sand'].map((k) => option(k, terrainName(k), k === 'stone')).join('')}</select></label><label>Around the rooms<select id="dun-around">${option('rock', 'Solid rock', true)}${option('', 'Blank paper, saves ink', false)}</select></label></div>${check('dun-secrets', 'Some secret doors', true)}${check('dun-furnish', 'Pillars, pools and chests', true)}<div class="row"><label>Seed<input id="dun-seed" maxlength="60" value="${esc(seed)}"></label><button type="button" data-a="seed">Another</button></div><p class="dim">The same seed and settings give the same dungeon.</p><button class="pri">Make the dungeon</button></form></div>
+<h2>New map</h2><div class="kinds" id="kinds" role="group" aria-label="What kind of map">${kindChoice(now)}</div>
+${part(
+  'battle',
+  `<form id="new-map" class="grp"><h3>New map</h3>${name('new-name', 'Unnamed map')}<div class="row">${size('new-w', 'Squares across', 30)}${size('new-h', 'Squares down', 20)}<label>Feet for each square<input type="number" name="feet" id="new-feet" min="1" max="1000" value="5" required></label></div><label>Covered with<select name="ground" id="new-ground">${GROUNDS('', 'Blank paper')}</select></label><button class="pri">Make the map</button></form>
+<form id="new-dungeon" class="grp"><h3>Random dungeon</h3><p>Rooms, corridors and doors to start from. Every room can be reached.</p><div class="row">${size('dun-w', 'Squares across', 40, 15)}${size('dun-h', 'Squares down', 30, 15)}<label>Rooms<select id="dun-rooms">${option('few', 'Few', false)}${option('some', 'Some', true)}${option('many', 'Many', false)}</select></label></div><div class="row"><label>Floor<select id="dun-floor">${['stone', 'cobble', 'wood', 'dirt', 'sand'].map((k) => option(k, terrainName(k), k === 'stone')).join('')}</select></label><label>Around the rooms<select id="dun-around">${option('rock', 'Solid rock', true)}${option('', 'Blank paper, saves ink', false)}</select></label></div>${check('dun-secrets', 'Some secret doors', true)}${check('dun-furnish', 'Pillars, pools and chests', true)}${seeds('dun-seed', 'dungeon')}<button class="pri">Make the dungeon</button></form>`,
+)}
+${part(
+  'town',
+  `<form id="new-town" class="grp"><h3>Empty town map</h3>${name('town-name', 'Unnamed town')}<div class="row">${size('town-w', 'Squares across', town.size[0])}${size('town-h', 'Squares down', town.size[1])}${size('town-feet', 'Feet for each square', town.feet, 1, 1000)}</div><label>Covered with<select id="town-ground">${covers('town', town.ground)}</select></label><button class="pri">Make the town map</button></form>
+<form id="random-town" class="grp"><h3>Random town</h3><p>Streets, houses, a market, a temple and named places to start from.</p>${name('rt-name', 'A made-up name')}<div class="row">${choose(
+    'rt-size',
+    'Size',
+    [
+      ['village', 'Village'],
+      ['town', 'Town'],
+      ['city', 'City'],
+    ],
+    'town',
+  )}${choose(
+    'rt-water',
+    'Water',
+    [
+      ['none', 'None'],
+      ['river', 'A river'],
+      ['harbour', 'A harbour'],
+    ],
+    'river',
+  )}</div>${check('rt-walls', 'A wall with gates', true)}${seeds('rt-seed', 'town')}<button class="pri">Make the town</button></form>`,
+)}
+${part(
+  'continent',
+  `<form id="new-land" class="grp"><h3>Empty continent map</h3>${name('land-name', 'Unnamed land')}<div class="row">${size('land-w', 'Squares across', land.size[0])}${size('land-h', 'Squares down', land.size[1])}${size('land-miles', 'Miles for each square', land.feet / MILE, 1, 1000)}</div><label>Covered with<select id="land-ground">${covers('continent', land.ground)}</select></label><button class="pri">Make the continent map</button></form>
+<form id="random-land" class="grp"><h3>Random continent</h3><p>Coasts, mountains, rivers that reach the sea, and cities with roads between them, all with names.</p>${name('rl-name', 'A made-up name')}<div class="row">${size('rl-w', 'Squares across', land.size[0], 20)}${size('rl-h', 'Squares down', land.size[1], 15)}${size('rl-miles', 'Miles for each square', land.feet / MILE, 1, 1000)}</div><div class="row">${choose(
+    'rl-shape',
+    'Land',
+    [
+      ['continent', 'One continent'],
+      ['islands', 'Islands'],
+      ['inland', 'Inland, hardly any sea'],
+    ],
+    'continent',
+  )}${choose(
+    'rl-climate',
+    'Climate',
+    [
+      ['mild', 'Mild'],
+      ['cold', 'Cold'],
+      ['hot', 'Hot'],
+    ],
+    'mild',
+  )}${choose(
+    'rl-settled',
+    'Towns',
+    [
+      ['few', 'Few'],
+      ['some', 'Some'],
+      ['many', 'Many'],
+    ],
+    'some',
+  )}</div>${seeds('rl-seed', 'continent')}<button class="pri">Make the continent</button></form>`,
+)}
 <section class="grp"><h3>From a file</h3><label>Open a map file or a backup<input type="file" id="load" accept=".json,application/json"></label><p id="msg" role="status"></p></section>`;
 }

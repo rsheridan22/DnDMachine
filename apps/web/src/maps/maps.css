@@ -779,3 +779,29 @@ abbr {
   border-color: #b3261e;
   color: #fff;
 }
+
+.kinds {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 12px;
+  margin: 12px 0 16px;
+}
+.kinds button {
+  display: block;
+  text-align: left;
+  padding: 12px 14px;
+}
+.kinds b,
+.kinds small {
+  display: block;
+}
+.kinds small {
+  font-weight: 500;
+  margin-top: 2px;
+}
+#views .up {
+  max-width: 190px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

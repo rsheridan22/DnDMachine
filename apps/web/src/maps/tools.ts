@@ -1,4 +1,6 @@
 // The tools: their names, shortcuts, pictures and one-line instructions.
+import { aboutOf, type MapKind } from './kinds.ts';
+
 export type ToolId =
   | 'select'
   | 'pan'
@@ -9,6 +11,7 @@ export type ToolId =
   | 'wall'
   | 'door'
   | 'object'
+  | 'path'
   | 'label'
   | 'token'
   | 'erase'
@@ -101,6 +104,14 @@ export const TOOLS: Tool[] = [
     help: 'Press a square to put the object there. X turns it.',
   },
   {
+    id: 'path',
+    name: 'River, road',
+    key: 'I',
+    drags: true,
+    icon: '<path d="M5 3c0 5 8 5 8 9s-7 4-7 9M12 3c0 4 7 5 7 9s-6 5-6 9"/>',
+    help: 'Drag to draw a river, a road or a border.',
+  },
+  {
     id: 'label',
     name: 'Label',
     key: 'L',
@@ -151,6 +162,28 @@ export const TOOLS: Tool[] = [
     help: 'Drag from where the area starts. It is not saved with the map.',
   },
 ];
+/** What is different away from battle. */
+const OTHER: Partial<Record<Exclude<MapKind, 'battle'>, Partial<Record<ToolId, string>>>> = {
+  town: {
+    box: 'Drag from corner to corner. With a roof, this puts down a building.',
+    wall: 'Drag along the lines of the grid for the wall around the town.',
+    door: 'Press a wall to put a gate there.',
+  },
+  continent: {
+    object: 'Press a square to put a city, a castle or a ruin there.',
+  },
+};
+const BOTH: Partial<Record<ToolId, string>> = {
+  label: 'Press where the name should go, then type it. A label can open another map.',
+  fog: 'Drag over the map to uncover it for the party.',
+  measure: 'Drag from one place to another to see how far it is and how long the walk takes.',
+};
+export const helpOf = (t: Tool, kind: MapKind): string =>
+  (kind !== 'battle' && (BOTH[t.id] ?? OTHER[kind]?.[t.id])) || t.help;
+export const toolsFor = (kind: MapKind): Tool[] => {
+  const tools = aboutOf(kind)?.tools;
+  return TOOLS.filter((t) => (tools ? tools.has(t.id) : t.id !== 'path'));
+};
 export const toolOf = (id: ToolId): Tool => TOOLS.find((t) => t.id === id)!;
 export const icon = (inner: string): string =>
   `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${inner}</svg>`;

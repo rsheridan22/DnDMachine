@@ -27,6 +27,8 @@ export interface Layout {
   rows: number;
   cols: number;
   sheets: Sheet[];
+  /** Inches for each square. */
+  inch: number;
 }
 
 /** A, B, … Z, AA, AB. */
@@ -36,9 +38,15 @@ export function letters(n: number): string {
   return s;
 }
 
-export function layout(width: number, height: number, paper: Paper, turn: Turn): Layout {
+/** With `fit` the whole map goes on one sheet, however small that makes it. */
+export function layout(width: number, height: number, paper: Paper, turn: Turn, fit = false): Layout {
   const { w, h } = PAPER[paper];
   const one = (pw: number, ph: number): Layout => {
+    if (fit) {
+      const inch = Math.min((pw - 2 * MARGIN) / width, (ph - 2 * MARGIN - CAPTION) / height);
+      const sheets = [{ name: 'A1', row: 0, col: 0, x: 0, y: 0, w: width, h: height }];
+      return { paper: { w: pw, h: ph }, rows: 1, cols: 1, sheets, inch };
+    }
     const across = Math.floor(pw - 2 * MARGIN);
     const down = Math.floor(ph - 2 * MARGIN - CAPTION);
     const [cols, rows] = [Math.ceil(width / across), Math.ceil(height / down)];
@@ -56,10 +64,11 @@ export function layout(width: number, height: number, paper: Paper, turn: Turn):
           h: Math.min(down, height - y),
         });
       }
-    return { paper: { w: pw, h: ph }, rows, cols, sheets };
+    return { paper: { w: pw, h: ph }, rows, cols, sheets, inch: 1 };
   };
   const portrait = one(w, h);
   if (turn === 'portrait') return portrait;
   const landscape = one(h, w);
+  if (fit && turn === 'auto') return landscape.inch > portrait.inch ? landscape : portrait;
   return turn === 'landscape' || landscape.sheets.length < portrait.sheets.length ? landscape : portrait;
 }

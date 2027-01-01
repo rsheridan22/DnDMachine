@@ -5,7 +5,8 @@ A Dungeons & Dragons toolset: character builder, custom magic items, encounter b
 One menu leads to every tool:
 
 - **Characters**: a step-by-step builder and a printable sheet.
-- **Maps**: draw or generate a map, place characters and monsters, and show movement, reach, line of sight and spell areas.
+- **Maps**: three kinds, each drawn by hand or generated. Battle maps are for fights. Town maps have streets, buildings, walls and gates. Continent maps have coasts, mountains, rivers, roads and cities, with distances in miles and days of travel. A label can open another map, so a continent leads to its towns and a town to its buildings.
+- **On a battle map**: place characters and monsters, and show movement, reach, line of sight and spell areas.
 - **Encounters**: pick monsters that fit the party and each other, or describe the fight in words, then simulate it.
 - **Magic items**: 304 from the free rules, and a designer that compares yours with them.
 - **Homebrew**: your own subclasses, feats and spells. They can be chosen in the builder and change the sheet's numbers.

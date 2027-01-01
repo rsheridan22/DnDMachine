@@ -40,8 +40,11 @@ export class Tiles {
     if (old === map && grid === this.grid) return;
     if (!old || grid !== this.grid || old.width !== map.width || old.height !== map.height)
       this.pieces.clear();
-    else if (old.terrain !== map.terrain || old.walls !== map.walls) this.markStale(old, map);
-    else {
+    else if (old.terrain !== map.terrain || old.walls !== map.walls || old.paths !== map.paths) {
+      const before = this.scene!;
+      this.scene = sceneOf(map);
+      return this.markStale(before, this.scene);
+    } else {
       this.scene = { ...this.scene!, map };
       return;
     }
@@ -49,7 +52,8 @@ export class Tiles {
     this.scene = sceneOf(map);
   }
 
-  private markStale(old: GameMap, map: GameMap): void {
+  private markStale(before: Scene, after: Scene): void {
+    const [old, map] = [before.map, after.map];
     const boxes: [number, number, number, number][] = [];
     if (old.terrain !== map.terrain)
       for (let i = 0; i < map.terrain.length; i++)
@@ -67,6 +71,27 @@ export class Tiles {
         Math.ceil(Math.max(w.x1, w.x2)),
         Math.ceil(Math.max(w.y1, w.y2)),
       ]);
+    // A roof changes as a whole, and so does a river or a road.
+    const roof = (r: Scene['roofs'][number]) => `${r.x} ${r.y} ${r.w} ${r.h} ${r.ground}`;
+    for (const [a, b] of [
+      [before, after],
+      [after, before],
+    ] as const) {
+      const same = new Set(b.roofs.map(roof));
+      for (const r of a.roofs) if (!same.has(roof(r))) boxes.push([r.x, r.y, r.x + r.w, r.y + r.h]);
+      const kept = new Set(b.map.paths);
+      for (const p of a.map.paths ?? [])
+        if (!kept.has(p))
+          for (let i = 2; i < p.points.length; i += 2) {
+            const [x1, y1, x2, y2] = p.points.slice(i - 2, i + 2) as [number, number, number, number];
+            boxes.push([
+              Math.floor(Math.min(x1, x2)) - 1,
+              Math.floor(Math.min(y1, y2)) - 1,
+              Math.ceil(Math.max(x1, x2)) + 1,
+              Math.ceil(Math.max(y1, y2)) + 1,
+            ]);
+          }
+    }
     if (boxes.length > 4000) {
       for (const p of this.pieces.values()) p.stale = true;
       return;
