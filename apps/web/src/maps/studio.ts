@@ -91,6 +91,8 @@ export class Studio {
   ground = 'stone';
   size = 1;
   door: Door = 'closed';
+  /** The wall tool draws railings. */
+  rail = false;
   object = 'stairs-up';
   turn = 0;
   path: Path['kind'] = 'river';
@@ -834,7 +836,9 @@ export class Studio {
       }
       case 'wall': {
         const l = this.wallLine(g.from, p);
-        this.hint(`${(Math.abs(l.x2 - l.x1) + Math.abs(l.y2 - l.y1)) * map.feetPerSquare} ft. of wall`);
+        this.hint(
+          `${(Math.abs(l.x2 - l.x1) + Math.abs(l.y2 - l.y1)) * map.feetPerSquare} ft. of ${this.wallKind === 'rail' ? 'railing' : 'wall'}`,
+        );
         break;
       }
       case 'measure': {
@@ -873,7 +877,7 @@ export class Studio {
     } else if (g.do === 'room')
       this.commit(M.room(map, M.boxOf(map, g.from.x, g.from.y, g.to.x, g.to.y), this.ground || 'stone'));
     else if (g.do === 'wall')
-      this.commit({ ...map, walls: setLine(map.walls, this.wallLine(g.from, g.to), 'wall') });
+      this.commit({ ...map, walls: setLine(map.walls, this.wallLine(g.from, g.to), this.wallKind) });
     else if (g.do === 'object') {
       const to = this.squareAt(g.to);
       if (to !== null && to !== g.at) {
@@ -886,7 +890,7 @@ export class Studio {
       const t = g.do === 'token' && draft.tokens.find((x) => x.id === g.token.id);
       const way =
         t && g.reach && map.fog && this.scouts(t)
-          ? wayTo(map, g.reach.cost, Math.floor(t.y) * map.width + Math.floor(t.x))
+          ? wayTo(map, g.reach.cost, Math.floor(t.y) * map.width + Math.floor(t.x), this.mode === 'fly')
           : [];
       this.commit(draft, '', t ? way.map((i) => ({ ...this.eye(map, t), at: [i] })) : []);
     }
@@ -921,6 +925,10 @@ export class Studio {
   private onMap(p: Point): Point {
     const { width, height } = this.map;
     return { x: Math.min(width, Math.max(0, p.x)), y: Math.min(height, Math.max(0, p.y)) };
+  }
+  /** Railings are for battle maps: a town's wall is a wall. */
+  private get wallKind(): 'wall' | 'rail' {
+    return this.rail && !this.map.kind ? 'rail' : 'wall';
   }
   /** A wall goes straight across or straight down, whichever the drag is nearer to. */
   private wallLine(a: Point, b: Point): Line {
@@ -1038,7 +1046,7 @@ export class Studio {
       [
         `Column ${Math.floor(p.x) + 1}, row ${Math.floor(p.y) + 1}: ${M.terrainName(s.ground).toLowerCase()}`,
         s.prop && (M.propOf(s.prop)?.name ?? 'object').toLowerCase(),
-        door && (door.door ? `${door.door} door` : 'wall'),
+        door && (door.door ? `${door.door} door` : door.rail ? 'railing' : 'wall'),
         ...here.map((t) => t.label),
         ...labels.map((l) => `label “${l.text}”`),
       ]

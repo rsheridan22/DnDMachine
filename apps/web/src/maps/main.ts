@@ -663,6 +663,10 @@ const actions: Record<string, (v: string, s: Studio) => void> = {
     s.door = v as Door;
     s.update();
   },
+  rail: (v, s) => {
+    s.rail = v === 'rail';
+    s.update();
+  },
   'door-now': (v, s) => {
     if (s.picked?.kind === 'door')
       s.commit({ ...s.map, walls: setLine(s.map.walls, s.picked.line, v as Door) });

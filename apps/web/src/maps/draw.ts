@@ -258,7 +258,12 @@ function drawFloor(
 const THICK = 0.2;
 const DARK = '#2b2320';
 function drawWalls(ctx: Ctx, walls: Wall[], px: number, thick: number): void {
-  const plain = walls.filter((w) => !w.door);
+  const plain = walls.filter((w) => !w.door && !w.rail);
+  drawRails(
+    ctx,
+    walls.filter((w) => w.rail && !w.door),
+    px,
+  );
   const line = (colour: string, width: number) => {
     ctx.lineCap = 'square';
     ctx.strokeStyle = colour;
@@ -315,6 +320,45 @@ function drawWalls(ctx: Ctx, walls: Wall[], px: number, thick: number): void {
       rect(from - half, to + half, -half, -half + 0.03);
       ctx.fillStyle = 'rgba(40,28,28,.28)';
       rect(from - half, to + half, half - 0.035, half);
+    }
+  }
+  ctx.restore();
+}
+
+/** Railings from above: a thin wooden handrail on posts. Walls are drawn over their ends. */
+function drawRails(ctx: Ctx, rails: Wall[], px: number): void {
+  if (!rails.length) return;
+  const line = (colour: string, width: number, shift = 0) => {
+    ctx.strokeStyle = colour;
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    for (const w of rails) {
+      ctx.moveTo(w.x1 + shift, w.y1 + shift);
+      ctx.lineTo(w.x2 + shift, w.y2 + shift);
+    }
+    ctx.stroke();
+  };
+  ctx.save();
+  ctx.lineCap = 'butt';
+  ctx.shadowColor = 'rgba(8,3,12,.6)';
+  ctx.shadowBlur = px * 0.1;
+  ctx.shadowOffsetX = px * 0.05;
+  ctx.shadowOffsetY = px * 0.08;
+  line('#2f1a0b', 0.12);
+  ctx.shadowColor = 'transparent';
+  line('#c08a4e', 0.07);
+  line('rgba(255,226,176,.55)', 0.018, -0.02);
+  // Posts at both ends and at every half square between, larger on the lines of the grid.
+  for (const w of rails) {
+    const long = Math.hypot(w.x2 - w.x1, w.y2 - w.y1);
+    const n = Math.max(1, Math.round(long * 2));
+    for (let i = 0; i <= n; i++) {
+      const [x, y] = [w.x1 + ((w.x2 - w.x1) * i) / n, w.y1 + ((w.y2 - w.y1) * i) / n];
+      const r = i % 2 ? 0.065 : 0.1;
+      ctx.fillStyle = '#2f1a0b';
+      ctx.fillRect(x - r, y - r, r * 2, r * 2);
+      ctx.fillStyle = '#d9a765';
+      ctx.fillRect(x - r + 0.025, y - r + 0.025, r * 2 - 0.05, r * 2 - 0.05);
     }
   }
   ctx.restore();

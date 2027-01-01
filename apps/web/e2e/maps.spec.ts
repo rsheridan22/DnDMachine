@@ -505,3 +505,23 @@ test('fireplaces, a painting and a small square go against a wall', async ({ pag
     'wood+small@3',
   ]);
 });
+
+test('a balcony gets a railing, drawn with the wall tool', async ({ page }) => {
+  await newMap(page, 8, 6, 'wood');
+  await page.keyboard.press('w');
+  await drag(page, 1, 1, 7, 1);
+  await page.getByRole('button', { name: 'Railing' }).click();
+  await drag(page, 1, 4, 7, 4);
+  // Over a part of the wall, which turns into railing.
+  await drag(page, 2, 1, 4, 1);
+  await expect(page.getByRole('button', { name: 'Railing' })).toHaveAttribute('aria-pressed', 'true');
+  expect((await savedMap(page)).walls).toEqual([
+    { x1: 1, y1: 1, x2: 2, y2: 1 },
+    { x1: 2, y1: 1, x2: 4, y2: 1, rail: true },
+    { x1: 4, y1: 1, x2: 7, y2: 1 },
+    { x1: 1, y1: 4, x2: 7, y2: 4, rail: true },
+  ]);
+  await page.keyboard.press('e');
+  await click(page, 3.5, 4.05);
+  expect((await savedMap(page)).walls.filter((w) => w.rail)).toHaveLength(3);
+});

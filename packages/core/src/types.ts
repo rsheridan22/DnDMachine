@@ -280,7 +280,15 @@ export interface GameMap extends Entity {
   height: number;
   feetPerSquare: number;
   terrain: string[];
-  walls: { x1: number; y1: number; x2: number; y2: number; door?: 'open' | 'closed' | 'locked' | 'secret' }[];
+  /** `rail` makes it a railing: it stops walking, but not sight. */
+  walls: {
+    x1: number;
+    y1: number;
+    x2: number;
+    y2: number;
+    door?: 'open' | 'closed' | 'locked' | 'secret';
+    rail?: true;
+  }[];
   /** `big` is for the name of a region. `to` is the map that the label opens. */
   labels: { x: number; y: number; text: string; secret?: boolean; big?: boolean; to?: string }[];
   /** Rivers, roads and borders: x and y of one point after the other. */

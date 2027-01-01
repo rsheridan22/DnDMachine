@@ -124,12 +124,12 @@ export function explore(map: GameMap, eyes: Eye[], lights: Light[] = lightsOf(ma
   return seen.some((s, i) => s !== old[i]) ? withSeen(map, seen) : map;
 }
 /** The way a creature walked, worked out backwards from what each square cost to reach. Empty when it couldn't walk. */
-export function wayTo(map: GameMap, cost: Float64Array, to: number): number[] {
+export function wayTo(map: GameMap, cost: Float64Array, to: number, flies = false): number[] {
   if (!(cost[to]! < Infinity)) return [];
   const { width, height } = map;
   const edges = edgesOf(map);
   const next = (x: number, y: number, nx: number, ny: number) =>
-    clear(map, edges, { x: x + 0.5, y: y + 0.5 }, nx, ny);
+    clear(map, edges, { x: x + 0.5, y: y + 0.5 }, nx, ny, !flies);
   /** Like walking: it can't cut the corner of a wall. */
   const free = (x: number, y: number, nx: number, ny: number) =>
     x === nx || y === ny

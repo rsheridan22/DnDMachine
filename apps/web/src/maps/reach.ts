@@ -28,7 +28,7 @@ export interface Reach {
 }
 
 /**
- * Walk outwards from a token. Walls and doors that are not open stop it, and it can't cut the corner of a wall. A
+ * Walk outwards from a token. Walls and doors that are not open stop it, railings too unless it flies, and it can't cut the corner of a wall. A
  * diagonal square costs the same as a straight one. Creatures on the other side block the way; it can pass its own
  * side but not stop there.
  */
@@ -47,7 +47,7 @@ export function reach(map: GameMap, token: MapToken, speeds: Speeds, mode: Mode)
       if (token.ref && t.ref.type !== token.ref.type) foes.add(i);
     }
   }
-  const shut = (e: number) => e === 1 || e === 2;
+  const shut = (e: number) => e === 1 || e === 2 || (e === 4 && mode !== 'fly');
   /** Whether one square can be left for a neighbour. */
   const step = (x: number, y: number, dx: number, dy: number): boolean => {
     const solid = (sx: number, sy: number) => enter[sy * width + sx] === Infinity;
