@@ -69,7 +69,7 @@ export const TOOLS: Tool[] = [
     name: 'Fill',
     key: 'F',
     icon: '<path d="M5 12l7-7 7 7-7 7zM12 5L9 2M20 15c2 3 1 5 0 5s-2-2 0-5z" fill="currentColor" fill-opacity=".35"/>',
-    help: 'Press to paint everything of the same kind, up to walls and doors.',
+    help: 'Press to paint everything of the same kind, up to walls, railings and doors.',
   },
   {
     id: 'room',

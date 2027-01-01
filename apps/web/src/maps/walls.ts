@@ -1,8 +1,12 @@
-// Walls and doors as lines on the grid. No page code.
+// Walls, railings and doors as lines on the grid. No page code.
 import type { GameMap } from '@dnd/core';
 
 export type Wall = GameMap['walls'][number];
 export type Door = NonNullable<Wall['door']>;
+/** What a line is, when it isn't plain wall. */
+type Style = Door | 'rail' | undefined;
+const styleOf = (w: Wall): Style => w.door ?? (w.rail ? 'rail' : undefined);
+const styled = (s: Style) => (s === 'rail' ? { rail: true as const } : s ? { door: s } : {});
 export interface Line {
   x1: number;
   y1: number;
@@ -22,9 +26,9 @@ function range(w: Line): Range | null {
   if (w.x1 === w.x2) return { across: false, at: w.x1, from: Math.min(w.y1, w.y2), to: Math.max(w.y1, w.y2) };
   return null;
 }
-const line = (r: Range, from: number, to: number, door?: Door): Wall => ({
+const line = (r: Range, from: number, to: number, style?: Style): Wall => ({
   ...(r.across ? { x1: from, y1: r.at, x2: to, y2: r.at } : { x1: r.at, y1: from, x2: r.at, y2: to }),
-  ...(door ? { door } : {}),
+  ...styled(style),
 });
 
 /** What is left of a range after taking others out. */
@@ -39,9 +43,23 @@ function without(from: number, to: number, cuts: [number, number][]): [number, n
   return left;
 }
 
-/** Joins touching and overlapping walls, and cuts walls out from under doors. The order is always the same. */
+/** Joins ranges that touch or overlap. */
+function join(ranges: [number, number][]): [number, number][] {
+  const joined: [number, number][] = [];
+  for (const [a, b] of ranges.sort((p, q) => p[0] - q[0])) {
+    const last = joined.at(-1);
+    if (last && a <= last[1]) last[1] = Math.max(last[1], b);
+    else joined.push([a, b]);
+  }
+  return joined;
+}
+
+/** Joins touching and overlapping walls, and cuts walls out from under doors and railings out from under both. The order is always the same. */
 export function mergeWalls(walls: Wall[]): Wall[] {
-  const lines = new Map<string, { r: Range; plain: [number, number][]; doors: [number, number, Door][] }>();
+  const lines = new Map<
+    string,
+    { r: Range; plain: [number, number][]; rails: [number, number][]; doors: [number, number, Door][] }
+  >();
   const slanted: Wall[] = [];
   for (const w of walls) {
     const r = range(w);
@@ -52,44 +70,42 @@ export function mergeWalls(walls: Wall[]): Wall[] {
     if (r.from === r.to) continue;
     const k = `${r.across ? 'h' : 'v'}${r.at}`;
     let l = lines.get(k);
-    if (!l) lines.set(k, (l = { r, plain: [], doors: [] }));
-    if (!w.door) l.plain.push([r.from, r.to]);
+    if (!l) lines.set(k, (l = { r, plain: [], rails: [], doors: [] }));
+    if (!w.door) (w.rail ? l.rails : l.plain).push([r.from, r.to]);
     else if (!l.doors.some(([a, b]) => a < r.to && b > r.from)) l.doors.push([r.from, r.to, w.door]);
   }
   const out: Wall[] = [];
   const order = [...lines.values()].sort(
     (a, b) => Number(b.r.across) - Number(a.r.across) || a.r.at - b.r.at,
   );
-  for (const { r, plain, doors } of order) {
-    const joined: [number, number][] = [];
-    for (const [a, b] of plain.sort((p, q) => p[0] - q[0])) {
-      const last = joined.at(-1);
-      if (last && a <= last[1]) last[1] = Math.max(last[1], b);
-      else joined.push([a, b]);
-    }
+  for (const { r, plain, rails, doors } of order) {
+    const walls = join(plain);
     const cuts = doors.map(([a, b]): [number, number] => [a, b]);
-    const parts: [number, number, Door?][] = joined.flatMap(([a, b]) => without(a, b, cuts));
+    const parts: [number, number, Style?][] = walls.flatMap(([a, b]) => without(a, b, cuts));
+    for (const [a, b] of join(rails))
+      for (const [from, to] of without(a, b, [...cuts, ...walls])) parts.push([from, to, 'rail']);
     parts.push(...doors);
-    for (const [a, b, door] of parts.sort((p, q) => p[0] - q[0])) out.push(line(r, a, b, door));
+    for (const [a, b, style] of parts.sort((p, q) => p[0] - q[0])) out.push(line(r, a, b, style));
   }
   return [...out, ...slanted];
 }
 
-/** Put a wall, a door or nothing on a line, replacing what is there. */
+/** Put a wall, a railing, a door or nothing on a line, replacing what is there. */
 export function setLine(
   walls: Wall[],
   on: Line,
-  what: 'wall' | Door | null,
+  what: 'wall' | 'rail' | Door | null,
   { keepDoors = false } = {},
 ): Wall[] {
   const r = range(on);
-  if (!r) return what ? mergeWalls([...walls, { ...on, ...(what === 'wall' ? {} : { door: what }) }]) : walls;
+  if (!r)
+    return what ? mergeWalls([...walls, { ...on, ...styled(what === 'wall' ? undefined : what) }]) : walls;
   if (r.from === r.to) return walls;
   const rest = walls.flatMap((w): Wall[] => {
     const q = range(w);
     if (!q || q.across !== r.across || q.at !== r.at || q.to <= r.from || q.from >= r.to) return [w];
     if (keepDoors && w.door) return [w];
-    return without(q.from, q.to, [[r.from, r.to]]).map(([a, b]) => line(q, a, b, w.door));
+    return without(q.from, q.to, [[r.from, r.to]]).map(([a, b]) => line(q, a, b, styleOf(w)));
   });
   if (what) rest.push(line(r, r.from, r.to, what === 'wall' ? undefined : what));
   return mergeWalls(rest);
@@ -103,7 +119,7 @@ export function clearInside(walls: Wall[], x: number, y: number, w: number, h: n
       if (!q) return [wall];
       const [lo, hi, a, b] = q.across ? [y, y + h, x, x + w] : [x, x + w, y, y + h];
       if (q.at <= lo || q.at >= hi) return [wall];
-      return without(q.from, q.to, [[a, b]]).map(([from, to]) => line(q, from, to, wall.door));
+      return without(q.from, q.to, [[a, b]]).map(([from, to]) => line(q, from, to, styleOf(wall)));
     }),
   );
 }
@@ -142,7 +158,7 @@ export function wallAt(walls: Wall[], x: number, y: number, reach: number): Wall
   return best;
 }
 
-/** For each side of each square: 0 nothing, 1 wall, 2 a door that is shut, 3 an open door. */
+/** For each side of each square: 0 nothing, 1 wall, 2 a door that is shut, 3 an open door, 4 a railing. */
 export interface Edges {
   /** The side above square (x, y). */
   above(x: number, y: number): number;
@@ -156,7 +172,7 @@ export function edgesOf(map: Pick<GameMap, 'width' | 'height' | 'walls'>): Edges
   for (const w of map.walls) {
     const r = range(w);
     if (!r || !Number.isInteger(r.at)) continue;
-    const kind = !w.door ? 1 : w.door === 'open' ? 3 : 2;
+    const kind = !w.door ? (w.rail ? 4 : 1) : w.door === 'open' ? 3 : 2;
     // A side counts when the wall covers its middle.
     for (let i = Math.ceil(r.from - 0.5); i < r.to - 0.5; i++)
       if (r.across) i < width && (h[r.at * width + i] = kind);
@@ -172,7 +188,7 @@ export function edgesOf(map: Pick<GameMap, 'width' | 'height' | 'walls'>): Edges
 export function steps(edges: Edges, width: number, height: number, i: number, doors: boolean): number[] {
   const x = i % width;
   const y = (i - x) / width;
-  const open = (e: number) => !e || (doors && e >= 2);
+  const open = (e: number) => !e || (doors && (e === 2 || e === 3));
   const out: number[] = [];
   if (y > 0 && open(edges.above(x, y))) out.push(i - width);
   if (y < height - 1 && open(edges.above(x, y + 1))) out.push(i + width);
@@ -181,7 +197,7 @@ export function steps(edges: Edges, width: number, height: number, i: number, do
   return out;
 }
 
-const key = (w: Wall) => `${w.x1},${w.y1},${w.x2},${w.y2},${w.door ?? ''}`;
+const key = (w: Wall) => `${w.x1},${w.y1},${w.x2},${w.y2},${styleOf(w) ?? ''}`;
 /** Walls that are in only one of two lists. */
 export function changedWalls(a: Wall[], b: Wall[]): Wall[] {
   if (a === b) return [];

@@ -296,6 +296,10 @@ function draw(s: Studio, p: Panel): string {
     case 'fill':
     case 'room':
       return title + grounds;
+    case 'wall':
+      return s.kind === 'battle'
+        ? `${title}<div class="chips">${button('rail', 'wall', 'Wall', !s.rail)}${button('rail', 'rail', 'Railing', s.rail)}</div><p class="dim">A railing is for a balcony, a gallery or a bridge. Nobody walks through it, but everyone sees over it. Draw over a wall to turn it into a railing, or the other way round.</p>`
+        : title;
     case 'door':
       return `${title}<div class="chips">${DOORS.map(([k, n]) => button('door', k, n, s.door === k)).join('')}</div><p class="dim">Players see a secret door as plain wall, and a locked door as a closed one.</p>`;
     case 'object':

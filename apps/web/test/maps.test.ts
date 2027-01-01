@@ -37,6 +37,28 @@ describe('walls', () => {
     expect(setLine(door, w(0, 2, 6, 2), 'wall', { keepDoors: true })).toEqual(door);
     expect(setLine(door, w(0, 2, 6, 2), 'wall')).toEqual(wall);
   });
+  it('keeps railings apart from walls', () => {
+    const rail = (x1: number, y1: number, x2: number, y2: number): Wall => ({
+      ...w(x1, y1, x2, y2),
+      rail: true,
+    });
+    expect(mergeWalls([rail(0, 0, 2, 0), rail(2, 0, 4, 0), w(3, 0, 6, 0)])).toEqual([
+      rail(0, 0, 3, 0),
+      w(3, 0, 6, 0),
+    ]);
+    const mixed = setLine([w(0, 2, 6, 2)], w(2, 2, 4, 2), 'rail');
+    expect(mixed).toEqual([w(0, 2, 2, 2), rail(2, 2, 4, 2), w(4, 2, 6, 2)]);
+    expect(setLine(mixed, w(3, 2, 4, 2), 'open')[2]).toEqual(w(3, 2, 4, 2, 'open'));
+    expect(setLine(mixed, w(3, 2, 4, 2), null)[1]).toEqual(rail(2, 2, 3, 2));
+    expect(setLine(mixed, w(0, 2, 6, 2), 'wall')).toEqual([w(0, 2, 6, 2)]);
+    const map = { ...blank(), walls: mixed };
+    expect(readMap(JSON.parse(JSON.stringify(map))).walls).toEqual(mixed);
+    expect(M.playerMap(map, true).walls).toEqual(mixed);
+    expect(M.resize(map, 12, 9, 1, 1).walls[1]).toEqual(rail(3, 3, 5, 3));
+    // Filling stops at it, like at a wall.
+    const across = { ...blank(4, 2), walls: [rail(0, 1, 4, 1)] };
+    expect(M.area(across, 0, 0).size).toBe(4);
+  });
   it('finds the nearest side and wall', () => {
     expect(nearestEdge(3.5, 2.1, 10, 8)).toEqual(w(3, 2, 4, 2));
     expect(nearestEdge(3.95, 2.5, 10, 8)).toEqual(w(4, 2, 4, 3));

@@ -15,6 +15,7 @@ import {
 } from '../src/maps/fog.ts';
 import * as M from '../src/maps/model.ts';
 import { reach } from '../src/maps/reach.ts';
+import { sight } from '../src/maps/sight.ts';
 
 /** Three rooms of 4 by 4 in a row, each with walls. A closed door, then a secret one. */
 function rooms(): GameMap {
@@ -185,4 +186,21 @@ test('the largest map stays quick', () => {
     `first look ${first.toFixed(0)} ms, the next ${(performance.now() - start - first).toFixed(0)} ms`,
   );
   expect(first).toBeLessThan(1500);
+});
+
+test('a railing stops walking, but not sight, light or flying', () => {
+  // A balcony above, a hall below, and a railing between them that leaves one way round at the right.
+  const rail = { x1: 0, y1: 1, x2: 7, y2: 1, rail: true as const };
+  const ann = { id: 'a', x: 0, y: 0, size: 1, label: 'Ann' };
+  const m = { ...M.newMap('Gallery', 8, 3, 5, 'wood'), walls: [rail], tokens: [ann] };
+  const all = Array.from({ length: 24 }, (_, i) => i);
+  expect([...sight(m, ann)].sort((a, b) => a - b)).toEqual(all);
+  expect([...sight({ ...m, walls: [{ ...rail, rail: undefined }] }, ann)].length).toBeLessThan(24);
+  const walk = reach(m, ann, { walk: 100 }, 'walk').cost;
+  const fly = reach(m, ann, { fly: 100 }, 'fly').cost;
+  expect([walk[7], walk[15], walk[8], fly[8]]).toEqual([35, 40, 75, 5]);
+  // The way that was walked goes round it, and the way that was flown over it.
+  expect(wayTo(m, walk, 8)).toContain(7);
+  expect(wayTo(m, fly, 8, true)).toEqual([8, 0]);
+  expect(roomAt({ ...m, walls: [{ ...rail, x2: 8 }] }, 0).size).toBe(8);
 });

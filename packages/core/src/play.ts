@@ -175,7 +175,7 @@ export function readMap(input: unknown): GameMap {
       y1: num(w?.y1, 0, height, 0),
       x2: num(w?.x2, 0, width, 0),
       y2: num(w?.y2, 0, height, 0),
-      ...(doors.includes(w?.door) ? { door: w.door } : {}),
+      ...(doors.includes(w?.door) ? { door: w.door } : w?.rail ? { rail: true as const } : {}),
     })),
     labels: list(x.labels, 1000).map((l) => ({
       x: num(l?.x, 0, width, 0),
