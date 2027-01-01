@@ -9,6 +9,7 @@ import {
   type GameMap,
   type Item,
   type Monster,
+  type Npc,
   type Scene,
 } from '@dnd/core';
 import { budget, difficulty } from '../encounters/recommend/budget.ts';
@@ -17,6 +18,7 @@ import { fromCharacter, signed } from '../maps/creature.ts';
 import { sizeLine } from '../maps/kinds.ts';
 import { withCampaign } from '../shared/campaign.ts';
 import { esc } from '../shared/html.ts';
+import { aloud, facts, npcsOf, prose, sceneName } from '../shared/story.ts';
 
 export interface World {
   characters: Character[];
@@ -154,10 +156,22 @@ const pick = (s: Scene, key: 'encounterId' | 'mapId', what: string, all: { id: s
     )
     .join('')}</select></label>`;
 
-export function titleOf(c: Campaign, id: string): string {
-  const i = c.scenes.findIndex((s) => s.id === id);
-  return `${i + 1}. ${c.scenes[i]?.title || 'Untitled scene'}`;
-}
+export const titleOf = (c: Campaign, id: string): string =>
+  sceneName(
+    c,
+    c.scenes.find((s) => s.id === id)!,
+  );
+/** A scene as it is read while playing. */
+export const sceneText = (c: Campaign, s: Scene): string =>
+  `${aloud(s.read ?? '')}${prose(s.notes)}${
+    npcsOf(c, s).length
+      ? `<p class="chips"><b>Who is here</b> ${npcsOf(c, s)
+          .map((n) => `<button data-a="npc" data-v="${esc(n.id)}">${esc(nameOf(n))}</button>`)
+          .join('')}</p>`
+      : ''
+  }`;
+const area = (id: string, name: string, key: string, v: string, value: string, hint = '') =>
+  `<label>${name}<textarea id="${id}" data-i="${key}" data-v="${v}" rows="3"${hint ? ` placeholder="${hint}"` : ''}>${esc(value)}</textarea></label>`;
 export function scenes(c: Campaign, w: World): string {
   const next = c.scenes.find((s) => !s.done)?.id;
   const row = (s: Scene, i: number) => {
@@ -175,11 +189,35 @@ export function scenes(c: Campaign, w: World): string {
         ),
       m && !e && link(c, 'maps', by(m.id), `Open ${esc(nameOf(m))}`),
     ].filter(Boolean);
-    return `<li class="${s.done ? 'done' : ''}${s.id === next ? ' upnext' : ''}"><input type="checkbox" id="done-${id}" data-i="done" data-v="${id}" aria-label="Played: ${esc(title)}"${s.done ? ' checked' : ''}><div><details data-d="${id}"${s.id === next ? ' open' : ''}><summary><span>${esc(titleOf(c, s.id))}</span>${s.id === next ? ' <em>Next</em>' : ''}</summary><label>Title<input id="title-${id}" data-i="title" data-v="${id}" maxlength="300" value="${esc(s.title)}"></label><label>What happens<textarea id="text-${id}" data-i="scene-notes" data-v="${id}" rows="4">${esc(s.notes)}</textarea></label><div class="row">${pick(s, 'encounterId', 'Encounter', w.encounters)}${pick(s, 'mapId', 'Map', w.maps)}</div><div class="chips"><button id="up-${id}" data-a="up" data-v="${id}"${i ? '' : ' disabled'}>Move up</button><button id="down-${id}" data-a="down" data-v="${id}"${i < c.scenes.length - 1 ? '' : ' disabled'}>Move down</button><button data-a="drop-scene" data-v="${id}">Remove</button></div></details>${go.length ? `<div class="chips">${go.join('')}</div>` : ''}</div></li>`;
+    const others = c.npcs.filter((n) => !s.npcs?.includes(n.id));
+    const who = `<div class="chips">${npcsOf(c, s)
+      .map(
+        (n) =>
+          `<button data-a="npc-out" data-v="${id}" data-n="${esc(n.id)}" aria-label="Take ${esc(nameOf(n))} out of this scene">${esc(nameOf(n))} ×</button>`,
+      )
+      .join(
+        '',
+      )}</div>${others.length ? `<label>Who is here<select id="who-${id}" data-i="who" data-v="${id}"><option value="">Add an NPC…</option>${others.map((n) => `<option value="${esc(n.id)}">${esc(nameOf(n))}</option>`).join('')}</select></label>` : ''}`;
+    const blank = !s.read && !s.notes;
+    return `<li class="${s.done ? 'done' : ''}${s.id === next ? ' upnext' : ''}"><input type="checkbox" id="done-${id}" data-i="done" data-v="${id}" aria-label="Played: ${esc(title)}"${s.done ? ' checked' : ''}><div><details data-d="${id}"${s.id === next ? ' open' : ''}><summary><span>${esc(titleOf(c, s.id))}</span>${s.id === next ? ' <em>Next</em>' : ''}</summary><div class="prose" id="shown-${id}">${sceneText(c, s)}</div><details class="edit" data-d="edit-${id}"${blank ? ' open' : ''}><summary>Edit</summary><label>Title<input id="title-${id}" data-i="title" data-v="${id}" maxlength="300" value="${esc(s.title)}"></label>${area(`text-${id}`, 'What happens', 'scene-notes', id, s.notes)}${area(`read-${id}`, 'To read aloud', 'scene-read', id, s.read ?? '', 'What the players see, hear and smell')}${who}<div class="row"><label>Chapter or part<input id="part-${id}" data-i="part" data-v="${id}" maxlength="120" value="${esc(s.part ?? '')}"></label><label class="narrow">Number on the map<input id="key-${id}" data-i="key" data-v="${id}" maxlength="12" value="${esc(s.key ?? '')}"></label></div><div class="row">${pick(s, 'encounterId', 'Encounter', w.encounters)}${pick(s, 'mapId', 'Map', w.maps)}</div><div class="chips"><button id="up-${id}" data-a="up" data-v="${id}"${i ? '' : ' disabled'}>Move up</button><button id="down-${id}" data-a="down" data-v="${id}"${i < c.scenes.length - 1 ? '' : ' disabled'}>Move down</button><button data-a="drop-scene" data-v="${id}">Remove</button></div></details></details>${go.length ? `<div class="chips">${go.join('')}</div>` : ''}</div></li>`;
   };
+  // Scenes next to each other with the same part go under one heading.
+  const parts: { name: string; list: Scene[] }[] = [];
+  for (const s of c.scenes) {
+    if (!parts.length || parts.at(-1)!.name !== (s.part ?? '')) parts.push({ name: s.part ?? '', list: [] });
+    parts.at(-1)!.list.push(s);
+  }
+  const rows = (l: Scene[]) =>
+    `<ol class="scenes">${l.map((s) => row(s, c.scenes.indexOf(s))).join('')}</ol>`;
   return `<h3>The adventure</h3>${
     c.scenes.length
-      ? `<ol class="scenes">${c.scenes.map(row).join('')}</ol>`
+      ? parts
+          .map(({ name, list }) =>
+            name
+              ? `<details class="part" data-d="part-${esc(list[0]!.id)}"${list.some((s) => s.id === next) ? ' open' : ''}><summary>${esc(name)} <small>${list.filter((s) => s.done).length} of ${list.length} played</small></summary>${rows(list)}</details>`
+              : rows(list),
+          )
+          .join('')
       : '<p>List what should happen, in order. Tick each scene when you have played it.</p>'
   }<form id="f-scenes"><label>Add scenes, one on each line<textarea id="outline" rows="3" placeholder="The party meets the innkeeper&#10;Wolves on the road&#10;The hidden door"></textarea></label><button class="pri">Add scenes</button></form>`;
 }
@@ -203,8 +241,46 @@ export function sessions(c: Campaign): string {
     .join('')}`;
 }
 
-export const notes = (c: Campaign): string =>
-  `<h3>Notes</h3><label for="campaign-notes" class="vh">Notes</label><textarea id="campaign-notes" data-i="notes" rows="8" placeholder="People, places, secrets, loose ends">${esc(c.notes)}</textarea>`;
+export const tabs = (c: Campaign, now: string): string =>
+  [
+    ['story', 'Adventure'],
+    ['people', `NPCs${c.npcs.length ? ` (${c.npcs.length})` : ''}`],
+  ]
+    .map(
+      ([k, name]) =>
+        `<button role="tab" id="tab-${k}" data-a="tab" data-v="${k}" aria-selected="${k === now}" aria-controls="${k === 'story' ? 'campaign' : 'people'}" tabindex="${k === now ? 0 : -1}">${name}</button>`,
+    )
+    .join('');
+
+/** Someone as they are read while playing. */
+export function npcText(c: Campaign, n: Npc, w: World): string {
+  const m = n.monsterId ? w.monsters.get(n.monsterId) : undefined;
+  const at = c.scenes.filter((s) => s.npcs?.includes(n.id));
+  return `${prose(n.look)}${n.facts.length ? `<h5>What they know</h5><p class="dim">Tick what the party has found out.</p>${facts(n, 'f')}` : ''}${n.notes ? `<h5>Only for you</h5>${prose(n.notes)}` : ''}${m ? `<p><b>Stat block</b> ${esc(m.name)}: AC ${m.ac}, HP ${m.hp}, CR ${m.cr}</p>` : ''}${at.length ? `<p class="dim">In ${at.map((s) => esc(sceneName(c, s))).join(', ')}</p>` : ''}`;
+}
+export function people(c: Campaign, w: World): string {
+  const monsters = [...w.monsters.values()].sort((a, b) => a.name.localeCompare(b.name));
+  return `<h3>NPCs</h3>${c.npcs.length ? '' : '<p>Who the party can meet, what each of them knows, and what only you know.</p>'}${c.npcs
+    .map((n) => {
+      const id = esc(n.id);
+      const blank = !n.look && !n.facts.length && !n.notes;
+      const list = n.facts.map((f) => f.text).join('\n');
+      return `<details class="npc" id="npc-${id}" data-d="${id}"${blank ? ' open' : ''}><summary><b>${esc(nameOf(n))}</b> <small>${esc(n.role)}</small></summary><div class="prose" id="shown-${id}">${npcText(c, n, w)}</div><details class="edit" data-d="edit-${id}"${blank ? ' open' : ''}><summary>Edit</summary><label>Name<input id="npc-name-${id}" data-i="npc-name" data-v="${id}" maxlength="120" value="${esc(n.name)}"></label><label>Who they are<input id="npc-role-${id}" data-i="npc-role" data-v="${id}" maxlength="300" value="${esc(n.role)}" placeholder="Innkeeper, owes money to the baron"></label>${area(`npc-look-${id}`, 'How they look, speak and act', 'npc-look', id, n.look)}${area(`npc-facts-${id}`, 'What they know, one thing on each line', 'npc-facts', id, list)}${area(`npc-notes-${id}`, 'Only for you', 'npc-notes', id, n.notes, 'Secrets, lies, plans')}${monsters.length ? `<label>Stat block<select id="npc-monster-${id}" data-i="npc-monster" data-v="${id}"><option value="">None</option>${monsters.map((m) => `<option value="${esc(m.id)}"${m.id === n.monsterId ? ' selected' : ''}>${esc(m.name)}</option>`).join('')}</select></label>` : ''}<button data-a="drop-npc" data-v="${id}">Remove</button></details></details>`;
+    })
+    .join(
+      '',
+    )}<form id="f-npcs"><label>Add NPCs, one on each line<textarea id="new-npcs" rows="3" placeholder="Mirna, the innkeeper&#10;Old Tam, the ferryman"></textarea></label><button class="pri">Add NPCs</button></form>`;
+}
+
+export function notes(c: Campaign): string {
+  const field = `<label for="campaign-notes" class="vh">Notes</label><textarea id="campaign-notes" data-i="notes" rows="8" placeholder="What is going on, places, secrets, loose ends">${esc(c.notes)}</textarea>`;
+  // A long text is read first, and changed behind Edit.
+  const body =
+    c.notes.length > 400
+      ? `<div class="prose" id="shown-notes">${prose(c.notes)}</div><details class="edit" data-d="edit-notes"><summary>Edit</summary>${field}</details>`
+      : field;
+  return `<h3>Background and notes</h3>${body}`;
+}
 
 export function start(list: Campaign[], w: World): string {
   return `${

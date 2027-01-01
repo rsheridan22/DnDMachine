@@ -66,6 +66,8 @@ Done: running a fight on the map. It is a record of its own (`Fight` in core, ru
 
 Done: campaigns. A campaign holds ids, never copies, so one map can be in several. A tool opened from a campaign has `?campaign=` in its address, and what is made there is added (`apps/web/src/shared/campaign.ts`).
 
+Done: the story. A scene has `read` (to read aloud), `key` (its number on the map: label 12 or 12A is scene 12), `part` (its chapter), `npcs` and an encounter. An NPC has `facts`, ticked off when the party learns them. `apps/web/src/shared/story.ts` draws both for the campaign page and the Story tab of a map. None of it goes to the party screen.
+
 Done: homebrew subclasses, feats and spells (`apps/web/homebrew`). They use the same effects as items. A character keeps its own copy in `brew`, and the page offers an update when the original changes.
 
 ### Known limits of homebrew

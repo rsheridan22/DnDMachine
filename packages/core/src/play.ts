@@ -251,9 +251,32 @@ export function readCampaign(input: unknown): Campaign {
         id: id(s?.id, 'scene'),
         title: text(s?.title, 300),
         notes: text(s?.notes, 20000),
+        ...(text(s?.key, 12).trim() ? { key: text(s.key, 12).trim() } : {}),
+        ...(text(s?.part, 120).trim() ? { part: text(s.part, 120).trim() } : {}),
+        ...(text(s?.read, 20000) ? { read: text(s.read, 20000) } : {}),
+        ...(ids(s?.npcs).length ? { npcs: ids(s.npcs) } : {}),
         ...(s?.done ? { done: true } : {}),
         ...(text(s?.encounterId, 80) ? { encounterId: text(s.encounterId, 80) } : {}),
         ...(text(s?.mapId, 80) ? { mapId: text(s.mapId, 80) } : {}),
+      })),
+    ),
+    npcs: once(
+      list(x.npcs, 500).map((n) => ({
+        id: id(n?.id, 'npc'),
+        name: text(n?.name, 120),
+        role: text(n?.role, 300),
+        look: text(n?.look, 5000),
+        facts: once(
+          list(n?.facts, 100)
+            .filter((f) => text(f?.text, 1000).trim())
+            .map((f) => ({
+              id: id(f.id, 'fact'),
+              text: text(f.text, 1000),
+              ...(f.told ? { told: true } : {}),
+            })),
+        ),
+        notes: text(n?.notes, 20000),
+        ...(text(n?.monsterId, 100) ? { monsterId: text(n.monsterId, 100) } : {}),
       })),
     ),
     sessions: once(

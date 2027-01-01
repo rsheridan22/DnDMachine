@@ -1,8 +1,17 @@
 // The map page: saved maps, saving, and carrying out what buttons, keys and forms ask for.
-import { newId, readMap, type Encounter, type Fight, type GameMap, type LibraryFile } from '@dnd/core';
-import { changeCampaign, joinCampaign } from '../shared/campaign.ts';
+import {
+  newId,
+  readMap,
+  type Campaign,
+  type Encounter,
+  type Fight,
+  type GameMap,
+  type LibraryFile,
+} from '@dnd/core';
+import { campaign, changeCampaign, changing, joinCampaign } from '../shared/campaign.ts';
 import { beforeLeaving, library, savedText } from '../shared/host.ts';
 import { put } from '../shared/put.ts';
+import { labelOf, logToday, tell, today } from '../shared/story.ts';
 import { download } from '../shared/download.ts';
 import { drawGround, picture, sceneOf } from './draw.ts';
 import * as F from './fight.ts';
@@ -14,7 +23,7 @@ import { aboutOf, kindOf, MILE, type MapKind } from './kinds.ts';
 import { newMap, resize } from './model.ts';
 import { layout, type Paper, type Turn } from './paging.ts';
 import { kindChoice, shift, side, start, toolbar, views, zoomBar, type Panel, type Tab } from './panels.ts';
-import { placeEncounter } from './place.ts';
+import { bringIn, placeEncounter } from './place.ts';
 import { partyBox, PartyScreen } from './party.ts';
 import { drawProp } from './props.ts';
 import { fileName, printMap, savePng, SIZES, tooLarge } from './share.ts';
@@ -35,6 +44,7 @@ const whole = (id: string, lo: number, hi: number, or: number) => {
 let studio: Studio | null = null;
 const panel: Panel = {
   tab: 'draw',
+  campaign: null,
   search: '',
   encounter: '',
   size: null,
@@ -93,6 +103,39 @@ beforeLeaving(saveNow);
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') void saveNow();
   else if (studio) void loadOthers();
+});
+
+/** Change the campaign's story from beside the map. */
+function setStory(change: (c: Campaign) => Campaign): void {
+  const c = panel.campaign;
+  if (!c) return;
+  panel.campaign = change(c);
+  unsaved++;
+  $('saved').textContent = 'Saving…';
+  changeCampaign(c.id, change).then(
+    () => {
+      if (!--unsaved && !waiting) $('saved').textContent = savedText();
+    },
+    () => {
+      unsaved--;
+      $('saved').textContent = 'Not saved';
+      note('That could not be saved.');
+    },
+  );
+}
+let logTimer = 0;
+let logText: string | null = null;
+function saveLog(): void {
+  clearTimeout(logTimer);
+  const text = logText;
+  logText = null;
+  const id = newId('day');
+  if (text !== null) setStory((c) => logToday(c, today(), id, text));
+}
+addEventListener('pagehide', saveLog);
+beforeLeaving(() => {
+  saveLog();
+  return changing();
 });
 
 // ---- showing ---------------------------------------------------------------------------------------------------
@@ -257,7 +300,10 @@ function openMap(saved: GameMap, push = true): void {
   $('start').innerHTML = '';
   for (const id of ['studio', 'map-name', 'b-maps']) $(id).hidden = false;
   $('saved').textContent = savedText();
-  Object.assign(panel, { size: null, sure: false, encounter: '', busy: '', tab: 'draw', loading: true });
+  Object.assign(panel, { size: null, sure: false, encounter: '', busy: '', loading: true });
+  // From one floor to the next, the story stays open.
+  if (panel.tab !== 'story') panel.tab = 'draw';
+  saveLog();
   pastFights = [];
   small = null;
   if (!studio)
@@ -291,13 +337,20 @@ async function loadOthers(): Promise<void> {
     await savingFight;
     const before = s.fight;
     const map = s.map.id;
-    const [characters, encounters, fights, maps] = await Promise.all([
+    const from = await campaign;
+    const [characters, encounters, fights, maps, campaigns] = await Promise.all([
       library.list('characters'),
       library.list('encounters'),
       library.list('fights'),
       library.list('maps'),
+      library.list('campaigns'),
     ]);
     if (s.map.id !== map) return;
+    if (!unsaved && logText === null)
+      panel.campaign =
+        campaigns.find((c) => c.id === from?.id) ??
+        campaigns.find((c) => c.maps.includes(map) || c.scenes.some((x) => x.mapId === map)) ??
+        null;
     s.maps = maps;
     const fight = fights.find((f) => f.mapId === map) ?? null;
     // Another tab may have carried on with the fight. A change made here in the meantime wins.
@@ -624,6 +677,37 @@ const actions: Record<string, (v: string, s: Studio) => void> = {
     s.update();
   },
   'path-now': (v, s) => s.picked?.kind === 'path' && s.changePath(s.picked.at, v as Path['kind']),
+  'scene-at': (v, s) => {
+    const c = panel.campaign;
+    const scene = c?.scenes.find((x) => x.id === v);
+    const l = scene && labelOf(c!, s.map, scene);
+    if (l) s.stage.show({ x: l.x, y: l.y }, true);
+  },
+  bring: (v, s) => {
+    const c = panel.campaign;
+    const scene = c?.scenes.find((x) => x.id === v);
+    const e = s.encounters.find((x) => x.id === scene?.encounterId);
+    if (!c || !scene || !e || panel.loading) return;
+    // Around the label of the scene, or else where the characters are.
+    const spot = labelOf(c, s.map, scene) ??
+      s.map.tokens.find((t) => t.ref?.type === 'character') ?? { x: s.map.width / 2, y: s.map.height / 2 };
+    const before = new Set(s.map.tokens.map((t) => t.id));
+    const r = bringIn(s.map, e, (m) => s.findMonster(m), spot, !!s.fight);
+    s.commit(r.map);
+    // During a fight they join it.
+    if (s.fight) {
+      const added = r.map.tokens.filter((t) => !before.has(t.id));
+      setFight(added.reduce((f, t) => F.add(f, F.join(t, s.creature(t.ref), undefined, e)), s.fight));
+    }
+    s.choose(null);
+    panel.encounter = e.id;
+    panel.tab = 'encounter';
+    s.stage.show({ x: spot.x, y: spot.y });
+    s.update();
+    note(
+      `${r.placed} placed.${r.noRoom ? ` ${r.noRoom} did not fit.` : ''}${r.missing ? ` ${r.missing} could not be found.` : ''}${s.fight ? '' : ' Undo takes them away again.'}`,
+    );
+  },
   goto: (v) => void saveNow().then(() => visit(v)),
   'make-map': (v, s) => {
     if (s.picked?.kind !== 'label') return;
@@ -687,7 +771,12 @@ const actions: Record<string, (v: string, s: Studio) => void> = {
   fight: (_, s) => {
     if (s.fight || panel.loading || !s.map.tokens.some((t) => t.ref)) return;
     const linked = s.encounters.filter((x) => x.mapId === s.map.id);
-    const encounter = linked.find((x) => x.id === panel.encounter) ?? linked[0];
+    // The one that was chosen, or else the one whose monsters are here. A map can have many.
+    const here = (e: Encounter) =>
+      e.monsters.length > 0 && e.monsters.every((m) => s.map.tokens.some((t) => t.ref?.id === m.id));
+    const chosen = s.encounters.find((x) => x.id === panel.encounter);
+    const encounter =
+      chosen && (chosen.mapId === s.map.id || here(chosen)) ? chosen : (linked.find(here) ?? linked[0]);
     const surprised = (value('surprised') || undefined) as Fight['surprised'];
     const people = (id: string) => s.characters.find((c) => c.id === id);
     s.choose(null);
@@ -908,6 +997,21 @@ document.addEventListener('input', (e) => {
       return s.changeLabel(at, { big: el.checked || undefined });
     case 'label-to':
       return s.changeLabel(at, { to: el.value || undefined });
+    case 'story-log':
+      logText = el.value;
+      $('saved').textContent = 'Saving…';
+      clearTimeout(logTimer);
+      logTimer = window.setTimeout(saveLog, 600);
+      return;
+    case 'told':
+      setStory((c) => tell(c, el.dataset.v!, el.dataset.f!, el.checked));
+      return show();
+    case 'scene-done':
+      setStory((c) => ({
+        ...c,
+        scenes: c.scenes.map((x) => (x.id === el.dataset.v ? { ...x, done: el.checked || undefined } : x)),
+      }));
+      return show();
     case 'fit':
       panel.fit = el.value === 'one';
       return show();

@@ -1,5 +1,5 @@
 // Turns a typed or pasted outline into scenes. No page code.
-import { newId, type Scene } from '@dnd/core';
+import { newId, type Npc, type Scene } from '@dnd/core';
 
 const LONG = 90;
 /** One scene for each line, without its number or bullet. A long line keeps its first sentence as the title. */
@@ -21,6 +21,25 @@ export function readOutline(text: string): Scene[] {
       };
     });
 }
+
+/** One NPC for each line: the name, and after a comma or dash who they are. */
+export const readNpcs = (text: string): Npc[] =>
+  text
+    .split('\n')
+    .map((l) => l.replace(/^\s*(?:[-*•–]|\(?\d{1,3}[.):])\s*/, '').trim())
+    .filter(Boolean)
+    .slice(0, 100)
+    .map((line) => {
+      const [, name = line, role = ''] = /^(.+?)(?:,\s+|:\s+|\s+[–—-]\s+)(.+)$/.exec(line) ?? [];
+      return {
+        id: newId('npc'),
+        name: name.slice(0, 120),
+        role: role.slice(0, 300),
+        look: '',
+        facts: [],
+        notes: '',
+      };
+    });
 
 /** Move one up (-1) or down (1). */
 export function move<T extends { id: string }>(list: T[], id: string, by: -1 | 1): T[] {

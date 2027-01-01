@@ -160,6 +160,9 @@ kbd {
 }
 #views {
   left: 10px;
+  flex-wrap: wrap;
+  /* Beside the zoom buttons. */
+  max-width: calc(100% - 275px);
 }
 #zoom {
   right: 10px;
@@ -200,6 +203,7 @@ kbd {
   top: 0;
   z-index: 2;
   display: flex;
+  flex-wrap: wrap;
   background: var(--ink);
 }
 #tabs button {
@@ -208,8 +212,9 @@ kbd {
   border-radius: 0;
   background: none;
   color: var(--bg);
-  padding: 6px 5px;
-  font-size: 15px;
+  padding: 6px 3px;
+  font-size: 14px;
+  white-space: nowrap;
 }
 #tabs [aria-selected='true'] {
   background: var(--gold);
@@ -753,6 +758,14 @@ abbr {
   align-items: center;
 }
 @media (max-width: 600px) {
+  #views {
+    max-width: calc(100% - 20px);
+  }
+  /* Ways to other maps go under the views, beside the zoom buttons. */
+  #views button.up {
+    order: 2;
+    max-width: 100px;
+  }
   #zoom {
     top: 56px;
   }
@@ -804,4 +817,14 @@ abbr {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+#label-story {
+  border-bottom: 2px solid var(--line);
+  padding-bottom: 10px;
+}
+.story > button {
+  margin: 8px 0;
+}
+.npc > summary small {
+  font-weight: 400;
 }

@@ -343,10 +343,35 @@ export interface Fight extends Entity {
 export interface Scene {
   id: string;
   title: string;
+  /** What the DM needs to know. */
   notes: string;
+  /** The number of the place on its map, such as 12 or 23A. */
+  key?: string;
+  /** The chapter or part of the adventure. Scenes next to each other with the same one are shown together. */
+  part?: string;
+  /** To read to the players. */
+  read?: string;
+  /** Who is there. */
+  npcs?: string[];
   done?: boolean;
   encounterId?: string;
   mapId?: string;
+}
+
+/** Someone the party can meet. Players never get any of it. */
+export interface Npc {
+  id: string;
+  name: string;
+  /** Who they are, in one line. */
+  role: string;
+  /** How they look, speak and act. */
+  look: string;
+  /** What they know. `told` when the party has found it out. */
+  facts: { id: string; text: string; told?: boolean }[];
+  /** What only the DM knows about them. */
+  notes: string;
+  /** Their stat block. */
+  monsterId?: string;
 }
 
 /** Everything for one adventure. It holds ids only, so a map or character can be in several campaigns. */
@@ -358,6 +383,7 @@ export interface Campaign extends Entity {
   items: string[];
   /** In the order they are played. */
   scenes: Scene[];
+  npcs: Npc[];
   /** What happened at the table, oldest first. `date` is YYYY-MM-DD or empty. */
   sessions: { id: string; date: string; text: string }[];
   notes: string;
