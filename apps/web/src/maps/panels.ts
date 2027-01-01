@@ -15,6 +15,7 @@ import { layout, MARGIN, PAPER, type Paper, type Turn } from './paging.ts';
 import { MOST_SHEETS, SIZES, tooLarge } from './share.ts';
 import { labelStory, storyTab } from './story.ts';
 import type { Studio } from './studio.ts';
+import { isWindow } from './walls.ts';
 import { helpOf, icon, toolOf, toolsFor } from './tools.ts';
 
 export type Tab = 'story' | 'draw' | 'people' | 'encounter' | 'map' | 'export';
@@ -193,14 +194,14 @@ function tokenCard(s: Studio, p: Panel): string {
       .map((m) => button('mode', m, `${m === 'walk' ? 'Walk' : 'Fly'} ${speeds[m]} ft.`, s.mode === m))
       .join(
         '',
-      )}</div><p class="dim small">Rubble, mud, snow, ice and shallow water cost double, and so does deep water without a swimming speed. Walls and shut doors stop it. It can pass its own side but not the other.</p>`;
+      )}</div><p class="dim small">Rubble, mud, snow, ice and shallow water cost double, and so does deep water without a swimming speed. Walls, railings, windows and shut doors stop it. It can pass its own side but not the other.</p>`;
   }
   const dark = c?.darkvision ?? 0;
   const look = s.inSight;
   const names = (l: { label: string }[]) => esc(l.map((x) => x.label || 'a token').join(', ')) || 'nobody';
   play += `<label>Line of sight<select id="look" data-i="look">${option('off', 'Not shown', s.look === 'off')}${option('line', 'Everything in line', s.look === 'line')}${dark ? option('dark', `Darkvision, ${dark} ft.`, s.look === 'dark') : ''}${option('torch', 'Torch, 40 ft.', s.look === 'torch')}</select></label>${
     look
-      ? `<div class="caught" id="in-sight"><p><b>Seen:</b> ${names(look.yes)}</p><p><b>Not seen:</b> ${names(look.no)}</p></div><p class="dim small">Shaded squares can’t be seen. A square is seen when a line from the middle of the token’s square to its middle is free. Walls, shut doors and solid rock block it.</p>`
+      ? `<div class="caught" id="in-sight"><p><b>Seen:</b> ${names(look.yes)}</p><p><b>Not seen:</b> ${names(look.no)}</p></div><p class="dim small">Shaded squares can’t be seen. A square is seen when a line from the middle of the token’s square to its middle is free. Walls, shut doors, shutters and solid rock block it.</p>`
       : ''
   }`;
   return `${head}${missing}${f ? fightCard(s, f, p.hit) : ''}${c ? numbers(c) : ''}${links}${edit}${hide}${play}${abilityList(s, p, s.abilities(t.ref))}${
@@ -216,6 +217,13 @@ const DOORS = [
   ['locked', 'Locked'],
   ['secret', 'Secret'],
 ] as const;
+const WINDOWS = [
+  ['window', 'Glass'],
+  ['window-open', 'Open or broken'],
+  ['window-shut', 'Shuttered'],
+] as const;
+const WINDOW_RULE =
+  'A window lets everyone see through, and light too, but nobody gets in and spell areas stop at the glass. Open or broken, it is like an open door. Shutters block everything.';
 /** The map that a label opens, and ways to make one. */
 function opens(s: Studio, l: GameMap['labels'][number]): string {
   const others = s.maps
@@ -249,7 +257,7 @@ export function picked(s: Studio, panel: Panel): string {
       (w) => w.door && w.x1 === p.line.x1 && w.y1 === p.line.y1 && w.x2 === p.line.x2 && w.y2 === p.line.y2,
     );
     if (d)
-      body = `<h3>${s.kind === 'town' ? 'Gate' : 'Door'}</h3><div class="chips">${DOORS.map(([k, n]) => button('door-now', k, n, d.door === k)).join('')}</div><div class="row end2">${button('remove', '', 'Turn into wall')}</div>`;
+      body = `<h3>${isWindow(d.door) ? 'Window' : s.kind === 'town' ? 'Gate' : 'Door'}</h3><div class="chips">${(isWindow(d.door) ? WINDOWS : DOORS).map(([k, n]) => button('door-now', k, n, d.door === k)).join('')}</div>${isWindow(d.door) ? `<p class="dim small">${WINDOW_RULE}</p>` : ''}<div class="row end2">${button('remove', '', 'Turn into wall')}</div>`;
   } else if (p.kind === 'object') {
     const o = readSquare(s.map.terrain[p.at] ?? '');
     const kind = propOf(o.prop);
@@ -302,6 +310,8 @@ function draw(s: Studio, p: Panel): string {
         : title;
     case 'door':
       return `${title}<div class="chips">${DOORS.map(([k, n]) => button('door', k, n, s.door === k)).join('')}</div><p class="dim">Players see a secret door as plain wall, and a locked door as a closed one.</p>`;
+    case 'window':
+      return `${title}<div class="chips">${WINDOWS.map(([k, n]) => button('glass', k, n, s.glass === k)).join('')}</div><p class="dim">${WINDOW_RULE} To break one during play, select it with <kbd>V</kbd>.</p>`;
     case 'object':
       return `${title}<div class="sw objects">${(about?.props ?? PROPS)
         .map((p) =>
@@ -380,7 +390,7 @@ function fogPanel(s: Studio): string {
     .map((n) => option(String(n), `What is within ${lengthText(n)}`, fog.sight === n))
     .join(
       '',
-    )}${option('hand', 'Nothing: I do it by hand', fog.sight === 'hand')}</select></label><p class="dim small">${s.kind === 'continent' ? '' : s.kind === 'town' ? 'Walls, shut gates and buildings block their sight. ' : 'Walls, shut doors and solid rock block their sight. '}Undo takes back a move together with what it uncovered.</p>${fog.sight === 'line' && !s.map.kind ? darkPart(s) : ''}${fog.sight === 'hand' ? '' : '<p class="dim small">Places they have left are shaded, and the party screen leaves out monsters that none of them sees now.</p>'}<div class="chips">${button('fog', 'all', 'Uncover everything')}${button('fog', 'on', 'Cover everything')}${button('fog', 'off', 'Turn the fog off')}</div><p class="dim small">“Cover everything” leaves what the characters see now.</p>`;
+    )}${option('hand', 'Nothing: I do it by hand', fog.sight === 'hand')}</select></label><p class="dim small">${s.kind === 'continent' ? '' : s.kind === 'town' ? 'Walls, shut gates and buildings block their sight. ' : 'Walls, shut doors, shutters and solid rock block their sight. '}Undo takes back a move together with what it uncovered.</p>${fog.sight === 'line' && !s.map.kind ? darkPart(s) : ''}${fog.sight === 'hand' ? '' : '<p class="dim small">Places they have left are shaded, and the party screen leaves out monsters that none of them sees now.</p>'}<div class="chips">${button('fog', 'all', 'Uncover everything')}${button('fog', 'on', 'Cover everything')}${button('fog', 'off', 'Turn the fog off')}</div><p class="dim small">“Cover everything” leaves what the characters see now.</p>`;
 }
 
 function people(s: Studio, p: Panel): string {

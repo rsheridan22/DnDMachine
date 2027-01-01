@@ -10,6 +10,7 @@ export type ToolId =
   | 'room'
   | 'wall'
   | 'door'
+  | 'window'
   | 'object'
   | 'path'
   | 'label'
@@ -69,7 +70,7 @@ export const TOOLS: Tool[] = [
     name: 'Fill',
     key: 'F',
     icon: '<path d="M5 12l7-7 7 7-7 7zM12 5L9 2M20 15c2 3 1 5 0 5s-2-2 0-5z" fill="currentColor" fill-opacity=".35"/>',
-    help: 'Press to paint everything of the same kind, up to walls, railings and doors.',
+    help: 'Press to paint everything of the same kind, up to walls, railings, windows and doors.',
   },
   {
     id: 'room',
@@ -95,6 +96,14 @@ export const TOOLS: Tool[] = [
     at: 'half',
     icon: '<path d="M6 21V3h12v18M3 21h18" /><circle cx="14.500" cy="12" r="1.200" fill="currentColor"/>',
     help: 'Press the side of a square to put a door there.',
+  },
+  {
+    id: 'window',
+    name: 'Window',
+    key: 'K',
+    at: 'half',
+    icon: '<path d="M5 4h14v16H5zM12 4v16M5 12h14"/>',
+    help: 'Press the side of a square to put a window there.',
   },
   {
     id: 'object',
@@ -132,7 +141,7 @@ export const TOOLS: Tool[] = [
     drags: true,
     at: 'half',
     icon: '<path d="M13 5l7 7-7 7H8l-4-4zM9 9l7 7M4 21h16"/>',
-    help: 'Press or drag. What you press first (token, label, door, wall, object or ground) is what gets erased. A door becomes wall.',
+    help: 'Press or drag. What you press first (token, label, door, window, wall, object or ground) is what gets erased. A door or window becomes wall.',
   },
   {
     id: 'fog',

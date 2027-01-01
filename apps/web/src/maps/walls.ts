@@ -3,6 +3,12 @@ import type { GameMap } from '@dnd/core';
 
 export type Wall = GameMap['walls'][number];
 export type Door = NonNullable<Wall['door']>;
+export const isWindow = (door: Door | undefined): boolean => !!door?.startsWith('window');
+/** Such as "locked door" or "broken window". */
+export const doorName = (door: Door): string =>
+  ({ window: 'window', 'window-open': 'open or broken window', 'window-shut': 'shuttered window' })[
+    door as string
+  ] ?? `${door} door`;
 /** What a line is, when it isn't plain wall. */
 type Style = Door | 'rail' | undefined;
 const styleOf = (w: Wall): Style => w.door ?? (w.rail ? 'rail' : undefined);
@@ -158,13 +164,28 @@ export function wallAt(walls: Wall[], x: number, y: number, reach: number): Wall
   return best;
 }
 
-/** For each side of each square: 0 nothing, 1 wall, 2 a door that is shut, 3 an open door, 4 a railing. */
+/** For each side of each square: 0 nothing, 1 wall, 2 a door that is shut, 3 an open door or window, 4 a railing, 5 glass, 6 shutters. */
 export interface Edges {
   /** The side above square (x, y). */
   above(x: number, y: number): number;
   /** The side left of square (x, y). */
   left(x: number, y: number): number;
 }
+/** What stops light, and so sight. */
+export const stopsSight = (e: number): boolean => e === 1 || e === 2 || e === 6;
+/** What stops a creature. One that flies gets over a railing. */
+export const stopsMoving = (e: number, flies = false): boolean => !!e && e !== 3 && !(flies && e === 4);
+/** What stops a spell or a breath: glass too, but not a railing. */
+export const stopsAreas = (e: number): boolean => stopsSight(e) || e === 5;
+const KINDS: Record<Door, number> = {
+  open: 3,
+  closed: 2,
+  locked: 2,
+  secret: 2,
+  window: 5,
+  'window-open': 3,
+  'window-shut': 6,
+};
 export function edgesOf(map: Pick<GameMap, 'width' | 'height' | 'walls'>): Edges {
   const { width, height } = map;
   const h = new Uint8Array(width * (height + 1));
@@ -172,7 +193,7 @@ export function edgesOf(map: Pick<GameMap, 'width' | 'height' | 'walls'>): Edges
   for (const w of map.walls) {
     const r = range(w);
     if (!r || !Number.isInteger(r.at)) continue;
-    const kind = !w.door ? (w.rail ? 4 : 1) : w.door === 'open' ? 3 : 2;
+    const kind = w.door ? KINDS[w.door] : w.rail ? 4 : 1;
     // A side counts when the wall covers its middle.
     for (let i = Math.ceil(r.from - 0.5); i < r.to - 0.5; i++)
       if (r.across) i < width && (h[r.at * width + i] = kind);

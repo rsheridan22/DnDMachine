@@ -16,6 +16,8 @@ import {
 import * as M from '../src/maps/model.ts';
 import { reach } from '../src/maps/reach.ts';
 import { sight } from '../src/maps/sight.ts';
+import { aim, covered } from '../src/maps/areas.ts';
+import { edgesOf } from '../src/maps/walls.ts';
 
 /** Three rooms of 4 by 4 in a row, each with walls. A closed door, then a secret one. */
 function rooms(): GameMap {
@@ -203,4 +205,26 @@ test('a railing stops walking, but not sight, light or flying', () => {
   expect(wayTo(m, walk, 8)).toContain(7);
   expect(wayTo(m, fly, 8, true)).toEqual([8, 0]);
   expect(roomAt({ ...m, walls: [{ ...rail, x2: 8 }] }, 0).size).toBe(8);
+});
+
+test('a window is seen through, and broken it is a way in', () => {
+  // Two rooms of four squares in a row, with a wall between them that has a window.
+  const ann = { id: 'a', x: 1, y: 0, size: 1, label: 'Ann' };
+  const behind = (door: 'window' | 'window-open' | 'window-shut') => {
+    const wall = { x1: 2, y1: 0, x2: 2, y2: 1, door };
+    const m = { ...M.newMap('Window', 4, 1, 5, 'wood'), walls: [wall], tokens: [ann] };
+    expect(readMap(JSON.parse(JSON.stringify(m))).walls).toEqual([wall]);
+    expect(M.playerMap(m, true).walls).toEqual([wall]);
+    expect(roomAt(m, 0).size).toBe(2);
+    const line = aim({ kind: 'line', size: 20, width: 5 }, 5, ann, { x: 4, y: 0.5 }, false);
+    return [
+      sight(m, ann).has(3),
+      reach(m, ann, { walk: 30 }, 'walk').cost[3] === 10,
+      reach(m, ann, { fly: 30 }, 'fly').cost[3] === 10,
+      covered(m, edgesOf(m), line).has(3),
+    ];
+  };
+  expect(behind('window')).toEqual([true, false, false, false]);
+  expect(behind('window-open')).toEqual([true, true, true, true]);
+  expect(behind('window-shut')).toEqual([false, false, false, false]);
 });

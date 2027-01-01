@@ -663,6 +663,10 @@ const actions: Record<string, (v: string, s: Studio) => void> = {
     s.door = v as Door;
     s.update();
   },
+  glass: (v, s) => {
+    s.glass = v as Door;
+    s.update();
+  },
   rail: (v, s) => {
     s.rail = v === 'rail';
     s.update();
